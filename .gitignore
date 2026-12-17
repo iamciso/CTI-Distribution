@@ -1,5 +1,6 @@
 # Artefactos de live-build
 live-build/.build/
+live-build/.lock
 live-build/cache/
 live-build/chroot/
 live-build/binary/
