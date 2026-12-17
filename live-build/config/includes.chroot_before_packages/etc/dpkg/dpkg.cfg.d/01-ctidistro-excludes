@@ -3,6 +3,8 @@
 # Se aplica antes de instalar paquetes (includes.chroot_before_packages).
 path-exclude=/usr/share/doc/*
 path-include=/usr/share/doc/*/copyright
+# lb binary copia a la ISO la referencia de parámetros de arranque de live-boot (/live/parameters).
+path-include=/usr/share/doc/live-boot/parameters.txt
 path-exclude=/usr/share/locale/*
 path-include=/usr/share/locale/es*
 path-include=/usr/share/locale/en*
