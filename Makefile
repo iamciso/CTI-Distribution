@@ -1,7 +1,7 @@
 .PHONY: build clean check check-netprofile check-persona check-dirty lint
 
 build:
-	cd live-build && sudo lb build 2>&1 | tee build.log
+	cd live-build && sudo lb build   # auto/build guarda build.log y devuelve el código de lb build
 
 clean:
 	cd live-build && sudo lb clean --purge

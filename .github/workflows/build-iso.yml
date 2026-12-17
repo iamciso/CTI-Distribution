@@ -39,6 +39,26 @@ jobs:
               mkdir -p sbom && cp *.packages sbom/ 2>/dev/null || true
             '
 
+      - name: Registro del build (también si falla)
+        if: always()
+        run: |
+          if [ -f live-build/build.log ]; then
+            grep -n -E '^(E:|P: Begin|W: )|[Ee]rror|failed' live-build/build.log | tail -n 40 || true
+            echo "----- últimas 150 líneas de build.log -----"
+            tail -n 150 live-build/build.log
+          else
+            echo "No se generó live-build/build.log"
+          fi
+
+      - name: Publicar build.log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: live-build/build.log
+          retention-days: 30
+          if-no-files-found: warn
+
       - name: Publicar ISO como artefacto
         uses: actions/upload-artifact@v4
         with:
@@ -46,7 +66,6 @@ jobs:
           path: |
             live-build/*.iso
             live-build/SHA256SUMS
-            live-build/build.log
           retention-days: 7
           compression-level: 0
 

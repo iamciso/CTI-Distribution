@@ -1,3 +1,17 @@
 #!/bin/sh
+# lb build con registro en build.log. El código de salida es el de lb build y no el de tee: con una
+# tubería simple, un fallo de live-build pasaba desapercibido y el error real se perdía.
 set -e
-lb build noauto "${@}" 2>&1 | tee build.log
+status_file=$(mktemp)
+{
+    status=0
+    lb build noauto "${@}" 2>&1 || status=$?
+    echo "$status" > "$status_file"
+} | tee build.log
+status=$(cat "$status_file")
+rm -f "$status_file"
+if [ "$status" -ne 0 ]; then
+    echo "lb build ha fallado (código $status). Últimas líneas de build.log:" >&2
+    tail -n 60 build.log >&2
+fi
+exit "$status"
