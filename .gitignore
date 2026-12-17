@@ -4,6 +4,8 @@ live-build/.lock
 live-build/cache/
 live-build/chroot/
 live-build/binary/
+live-build/chroot.*
+live-build/binary.*
 live-build/local/
 live-build/*.iso
 live-build/*.log
