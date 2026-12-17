@@ -6,6 +6,7 @@ live-build/chroot/
 live-build/binary/
 live-build/chroot.*
 live-build/binary.*
+live-build/installer_firmware_details.txt
 live-build/local/
 live-build/*.iso
 live-build/*.log
