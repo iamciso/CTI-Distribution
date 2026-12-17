@@ -8,6 +8,7 @@ wireguard
 openvpn
 dnscrypt-proxy
 nftables
+conntrack
 apparmor
 apparmor-profiles
 apparmor-utils

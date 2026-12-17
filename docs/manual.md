@@ -29,8 +29,16 @@ el usuario, la contraseña y la contraseña de cifrado son los que se elijan en 
    cti-netcheck
    ```
 
-   Muestra las interfaces, la MAC actual frente a la permanente (aleatoria por defecto), la IP pública,
-   si el tráfico sale por Tor y qué resolvedor DNS ven los terceros.
+   Muestra el perfil de red activo, las interfaces, la MAC actual frente a la permanente (aleatoria por
+   defecto), la IP pública, si el tráfico sale por Tor y qué resolvedor DNS ven los terceros.
+
+   Si la investigación no debe salir con tu IP, activa antes un perfil con kill switch:
+
+   ```bash
+   sudo cti-netprofile vpn      # conecta primero la VPN; solo saldrá tráfico por el túnel
+   sudo cti-netprofile tor      # todo el TCP y el DNS por Tor; UDP, ICMP e IPv6 bloqueados
+   sudo cti-netprofile direct   # volver a la normalidad
+   ```
 3. Guarda las claves API de los servicios que uses. Se almacenan en `~/.config/cti/keys.env`
    (permisos 0600) y se exportan automáticamente en cada terminal nuevo:
 
@@ -84,8 +92,10 @@ seguido de `sudo dconf update`.
    cti-report new informe-inteligencia
    ```
 
-2. Comprueba la red (`cti-netcheck`). Si la investigación requiere anonimato, usa Tor Browser o
-   `proxychains4` con Tor arrancado (`sudo systemctl start tor`), y nunca mezcles cuentas reales con
+2. Elige el perfil de red y compruébalo: `sudo cti-netprofile vpn` o `sudo cti-netprofile tor` y
+   después `cti-netcheck` (debe mostrar la IP del túnel o `Tor: SI`). Si el túnel cae, el kill switch
+   corta toda la salida en lugar de dejar escapar tu IP. Para una sola herramienta sin cambiar de perfil
+   sirven Tor Browser o `proxychains4` con `sudo systemctl start tor`. Nunca mezcles cuentas reales con
    identidades ficticias en el mismo navegador.
 3. Recolecta con las herramientas de las categorías 1 y 2. Ejemplos:
 
@@ -182,10 +192,11 @@ cti-extras                 # Obsidian, Logseq, Signal, Element, draw.io, Zotero 
 ## 7. Servicios apagados por defecto
 
 Tor, Docker, OpenSnitch, ClamAV (freshclam), dnscrypt-proxy y USBGuard están instalados pero
-apagados; el analista los activa de forma consciente:
+apagados; el analista los activa de forma consciente. La instancia `tor@ctidistro` la gestiona
+`cti-netprofile tor` y no debe arrancarse a mano.
 
 ```bash
-sudo systemctl start tor
+sudo systemctl start tor                  # SOCKS 9050 para proxychains4/torsocks sin cambiar de perfil
 sudo systemctl start docker
 sudo systemctl start opensnitch           # la interfaz aparece en la siguiente sesión
 sudo freshclam && clamscan -r carpeta
@@ -203,4 +214,6 @@ sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enabl
 | GRUB pide contraseña y cae a su consola | Volúmenes LUKS2 con Argon2 no son compatibles con GRUB; el instalador usa LUKS1 por este motivo |
 | OpenSCAP marca todas las reglas como no aplicables | trixie aún no incluye la guía SSG de Debian 13; usa el resultado de Lynis |
 | Sin teclado ni USB en hardware real | USBGuard estaba activado con una política vacía; en la imagen actual está apagado por defecto |
+| Sin red tras `cti-netprofile vpn` | Es el kill switch: el túnel no está arriba o la VPN no entrega DNS; `sudo cti-netprofile status`, reconecta la VPN y vuelve a aplicar el perfil, o `sudo cti-netprofile direct` |
+| `cti-netprofile tor` tarda o `cti-netcheck` no dice `Tor: SI` | Tor aún se está conectando: `journalctl -u tor@ctidistro -f`; en redes que bloquean Tor hacen falta puentes (`Bridge` en `/etc/tor/instances/ctidistro/torrc`) |
 | VirtualBox muy lento en Windows | Hyper-V o WSL2 activos obligan a VirtualBox a usar su modo de compatibilidad |

@@ -100,6 +100,7 @@ cti	term	Python (CTI)	cti-python	Intérprete con stix2, pymisp, pycti, vt-py y p
 cti	desktop	Navegador SQLite	sqlitebrowser.desktop	Inspección de bases de datos SQLite
 cti	desktop	Wireshark	org.wireshark.Wireshark.desktop	Análisis de capturas de red
 
+opsec	help	cti-netprofile	sudo cti-netprofile --help	Perfil de red: directo, VPN con kill switch o Tor transparente
 opsec	help	cti-netcheck	cti-netcheck	Comprobación de IP pública, Tor, DNS y MAC
 opsec	desktop	Tor Browser	torbrowser.desktop	Navegación anónima por Tor
 opsec	desktop	OnionShare	org.onionshare.OnionShare.desktop	Compartir ficheros vía Tor

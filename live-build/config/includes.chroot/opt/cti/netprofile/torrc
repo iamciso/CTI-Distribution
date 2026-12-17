@@ -1,0 +1,12 @@
+# Instancia de Tor "ctidistro", usada solo por "cti-netprofile tor" (torificación transparente).
+# Separada del servicio tor estándar (SocksPort 9050) y del Tor Browser (9150). El hook 0300 la
+# instala en /etc/tor/instances/ctidistro/torrc; se arranca con systemctl start tor@ctidistro.
+DataDirectory /var/lib/tor-instances/ctidistro
+User _tor-ctidistro
+SocksPort 127.0.0.1:9052 IsolateDestAddr
+TransPort 127.0.0.1:9040 IsolateDestAddr IsolateDestPort
+DNSPort 127.0.0.1:5353
+AutomapHostsOnResolve 1
+VirtualAddrNetworkIPv4 10.192.0.0/10
+ClientUseIPv6 0
+AvoidDiskWrites 1

@@ -3,6 +3,16 @@
 # resolvedor DNS visible y estado de la MAC.
 set -u
 
+echo "== Perfil de red (cti-netprofile) =="
+profile=$(cat /run/cti-netprofile/profile 2>/dev/null || echo direct)
+echo "Perfil     : $profile"
+case "$profile" in
+    vpn) echo "Kill switch: solo sale tráfico por el túnel VPN" ;;
+    tor) echo "Kill switch: TCP y DNS por Tor; UDP, ICMP e IPv6 bloqueados" ;;
+    *)   echo "Kill switch: inactivo (sudo cti-netprofile vpn|tor para activarlo)" ;;
+esac
+echo
+
 echo "== Interfaces activas =="
 ip -brief address | grep -v '^lo' || true
 echo

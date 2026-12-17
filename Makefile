@@ -1,4 +1,4 @@
-.PHONY: build clean check lint
+.PHONY: build clean check check-netprofile lint
 
 build:
 	cd live-build && sudo lb build 2>&1 | tee build.log
@@ -8,6 +8,9 @@ clean:
 
 check:
 	tests/check-packages.sh
+
+check-netprofile:
+	sudo tests/check-netprofile.sh
 
 lint:
 	shellcheck live-build/auto/* live-build/config/hooks/normal/*.hook.chroot \

@@ -48,3 +48,12 @@ chmod 0755 /usr/local/bin/cti-* /usr/local/bin/pdfid 2>/dev/null || true
 # Directorio de stacks accesible
 mkdir -p /opt/cti/stacks
 chmod 0755 /opt/cti /opt/cti/stacks
+
+# Instancia de Tor dedicada al perfil de red "tor" de cti-netprofile (TransPort 9040, DNSPort 5353),
+# separada del servicio tor estándar y apagada por defecto. tor-instance-create crea el usuario
+# _tor-ctidistro y los directorios; el torrc propio viene de /opt/cti/netprofile/torrc.
+if command -v tor-instance-create >/dev/null 2>&1; then
+    tor-instance-create ctidistro 2>/dev/null || true
+    install -m 0644 /opt/cti/netprofile/torrc /etc/tor/instances/ctidistro/torrc
+    systemctl disable tor@ctidistro || true
+fi

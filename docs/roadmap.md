@@ -33,7 +33,7 @@
 
 ## Fase 2 - Capa OPSEC completa
 
-- [ ] `cti-netprofile` (directo / vpn / tor) con kill switch en nftables.
+- [x] `cti-netprofile` (directo / vpn / tor) con kill switch en nftables (#1).
 - [ ] dnscrypt-proxy configurado y activable con un comando.
 - [ ] Perfiles de Firefox por identidad y lanzador de "persona".
 - [ ] Perfiles Firejail para las herramientas que abren ficheros externos.
@@ -47,6 +47,11 @@
 - [ ] `cti-evidence` con sellado de tiempo externo (OpenTimestamps) y exportación a STIX.
 - [ ] Notas: evaluar Obsidian/Joplin vía Flatpak.
 - [ ] Manual de usuario en `docs/` y sitio web del proyecto.
+
+## Seguimiento
+
+Las tareas pendientes están como issues en GitHub, agrupadas en los hitos *Fase 2 - Capa OPSEC*,
+*Fase 3 - Experiencia de analista* y *Fase 4 - Mantenimiento y comunidad*.
 
 ## Fase 4 - Mantenimiento y comunidad
 

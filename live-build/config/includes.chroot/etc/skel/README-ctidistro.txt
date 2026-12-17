@@ -2,8 +2,11 @@ CTI Distribution - guia rapida
 ==============================
 
 Antes de investigar:
-  cti-netcheck               Comprueba IP publica, Tor, DNS y MAC.
-  sudo systemctl start tor   Arranca Tor (apagado por defecto).
+  sudo cti-netprofile vpn    Kill switch: solo sale trafico por la VPN (conectala antes).
+  sudo cti-netprofile tor    Todo el TCP y el DNS por Tor; UDP, ICMP e IPv6 bloqueados.
+  sudo cti-netprofile direct Volver a la normalidad (estado tras cada arranque).
+  cti-netcheck               Comprueba perfil, IP publica, Tor, DNS y MAC.
+  sudo systemctl start tor   Tor SOCKS 9050 para proxychains4/torsocks sin cambiar de perfil.
 
 Durante la investigacion:
   cti-evidence <fichero> "nota"   Hashea y registra el fichero en ~/Evidence/manifest.csv

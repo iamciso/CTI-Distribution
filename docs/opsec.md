@@ -23,7 +23,8 @@ riesgos que la distribución debe reducir:
 | 1, 3 | Firefox sin telemetría, sin cuenta, DoH, protección de rastreo, uBlock | `etc/firefox-esr/policies/policies.json` |
 | 3 | nftables: todo lo entrante cerrado | `etc/nftables.conf` |
 | 3 | Tor, Docker/containerd, freshclam, dnscrypt y OpenSnitch instalados pero apagados | hook `0300` |
-| 1 | `cti-netcheck` verifica IP pública, salida por Tor y resolvedor DNS antes de empezar | `usr/local/bin/cti-netcheck` |
+| 1, 3 | `cti-netprofile`: perfiles de red con kill switch en nftables. `vpn` solo deja salir tráfico por el túnel y hacia su extremo; `tor` torifica de forma transparente TCP y DNS con una instancia de Tor dedicada y bloquea UDP, ICMP e IPv6 | `usr/local/bin/cti-netprofile`, `opt/cti/netprofile/torrc` |
+| 1 | `cti-netcheck` verifica perfil activo, IP pública, salida por Tor y resolvedor DNS antes de empezar | `usr/local/bin/cti-netcheck` |
 | 2 | Multi-Account Containers para separar identidades; Tor Browser para la máxima separación | Firefox / torbrowser-launcher |
 | 4 | Firejail y AppArmor para abrir ficheros sospechosos; triaje con yara/oletools/capa antes de abrir | listas 30 y 40 |
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
@@ -33,14 +34,42 @@ riesgos que la distribución debe reducir:
 | 3 | `cti-selfaudit`: Lynis y OpenSCAP (perfil ANSSI BP-28) contra la propia estación, informe HTML en `~/Audit` | `usr/local/bin/cti-selfaudit` |
 | 1 | `cti-keys`: claves API en `~/.config/cti/keys.env` (0600), nunca en el historial ni en scripts | `usr/local/bin/cti-keys` |
 
-## Perfiles de red (fase 2)
+## Perfiles de red (`cti-netprofile`)
 
-Se prevé un selector `cti-netprofile` con tres modos:
+El cortafuegos base (`/etc/nftables.conf`, tabla `inet ctidistro`) cierra las entradas y deja libres las
+salidas. `cti-netprofile` añade por encima una segunda tabla, `inet ctidistro_killswitch`, con una cadena
+de salida de política *drop*; como en nftables basta con que una cadena base descarte un paquete para
+que se pierda, el perfil se puede quitar o cambiar sin tocar el cortafuegos base.
 
-- **directo**: sin cambios, para consultar fuentes propias o de confianza.
-- **vpn**: obliga a que todo el tráfico salga por la interfaz WireGuard/OpenVPN (kill switch en nftables).
-- **tor**: enrutado transparente por Tor con bloqueo de todo lo demás, al estilo Tails/Whonix. Aviso: muchas
-  plataformas bloquean nodos de salida; para redes sociales suele ser mejor VPN + navegador aislado.
+| Perfil | Qué sale | Cuándo usarlo |
+|---|---|---|
+| `direct` | Todo (solo el cortafuegos base) | Fuentes propias o de confianza; estado tras cada arranque |
+| `vpn` | Solo por la interfaz del túnel (WireGuard, OpenVPN) y hacia la IP del extremo; DHCP y descubrimiento de vecinos IPv6 | Redes sociales y plataformas que bloquean Tor; investigación con identidades ficticias |
+| `tor` | TCP y DNS redirigidos a la instancia `tor@ctidistro` (TransPort 9040, DNSPort 5353); el propio proceso de Tor; DHCP. UDP, ICMP e IPv6 bloqueados | Máximo anonimato, consulta de servicios .onion, fuentes hostiles |
+
+```bash
+sudo cti-netprofile vpn            # detecta wg0/tun0 y el extremo del túnel (o --iface IF --endpoint IP:PUERTO)
+sudo cti-netprofile tor            # arranca tor@ctidistro, redirige y apunta /etc/resolv.conf a Tor
+sudo cti-netprofile status
+cti-netcheck                       # verificación independiente: IP pública, "Tor: SI/NO", resolvedor visible
+sudo cti-netprofile direct         # restaura DNS y conectividad
+sudo cti-netprofile render tor     # imprime las reglas sin aplicarlas (auditoría; la CI las valida con nft -c)
+```
+
+Decisiones de diseño:
+
+- **Kill switch real.** En `vpn` no hay regla de "conexiones establecidas": si el túnel cae, incluso las
+  conexiones abiertas dejan de salir. Al cambiar de perfil se vacía la tabla de conntrack.
+- **DNS.** En `tor`, NetworkManager deja de gestionar `/etc/resolv.conf` (drop-in `dns=none`) y el fichero
+  apunta a `127.0.0.1`; la redirección nftables lleva el puerto 53 al DNSPort de Tor. En `vpn`, si la VPN no
+  entrega resolvedor, el DNS simplemente no funciona (fallo visible, no fuga): configúralo en la conexión.
+- **Instancia propia de Tor.** `tor@ctidistro` no interfiere con el servicio `tor` estándar (SOCKS 9050) ni
+  con Tor Browser (9150). En perfil `tor`, Tor Browser haría Tor sobre Tor: usa Firefox o lánzalo con
+  `TOR_SKIP_LAUNCH=1 TOR_SOCKS_PORT=9052`.
+- **Sin persistencia.** El perfil vive en `/run` y el sistema arranca siempre en `direct`, para que una
+  configuración olvidada no sorprenda al siguiente arranque.
+- **Limitaciones conocidas.** Sin NTP en `tor` (UDP bloqueado); la red local es inaccesible en `tor`
+  (como en Tails); las aplicaciones que usan UDP (vídeo en directo, QUIC) no funcionan en `tor`.
 
 ## Reglas operativas que la herramienta no puede sustituir
 

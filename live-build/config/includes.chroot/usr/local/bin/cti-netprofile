@@ -1,0 +1,312 @@
+#!/bin/sh
+# cti-netprofile: perfil de red del analista con kill switch en nftables.
+#
+# Uso: sudo cti-netprofile <orden> [opciones]
+#   status                     Perfil activo, tablas nftables, túnel, Tor y DNS.
+#   direct                     Sin restricciones de salida (solo el cortafuegos base).
+#   vpn [--iface IF] [--endpoint IP[:PUERTO]]...
+#                              Solo sale tráfico por el túnel WireGuard/OpenVPN y hacia su
+#                              extremo. Si el túnel cae, nada sale (kill switch). El extremo se
+#                              detecta con wg, nmcli y ss; --endpoint lo fija a mano.
+#   tor                        Torificación transparente: TCP y DNS por la instancia de Tor
+#                              "ctidistro"; UDP, ICMP e IPv6 bloqueados.
+#   render <direct|vpn|tor> [opciones]
+#                              Imprime las reglas nftables sin aplicarlas (auditoría y tests).
+#                              Acepta --tor-uid UID si no existe el usuario _tor-ctidistro.
+#
+# El perfil no sobrevive al reinicio: el sistema arranca siempre en "direct".
+# Comprueba el resultado real con cti-netcheck.
+set -eu
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+STATE_DIR=/run/cti-netprofile
+PROFILE_FILE=$STATE_DIR/profile
+RESOLV_BACKUP=$STATE_DIR/resolv.conf.orig
+NM_DROPIN=/etc/NetworkManager/conf.d/90-cti-netprofile-tor.conf
+KS_TABLE="inet ctidistro_killswitch"
+TOR_TABLE="ip ctidistro_tor"
+TOR_INSTANCE=ctidistro
+TOR_USER=_tor-ctidistro
+TOR_TRANS_PORT=9040
+TOR_DNS_PORT=5353
+
+VPN_IFACE=""
+ENDPOINTS=""
+EP4=""
+EP6=""
+TOR_UID=""
+
+usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; }
+die() { echo "cti-netprofile: $*" >&2; exit 1; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "necesita privilegios: sudo cti-netprofile $*"; }
+
+# "1.2.3.4:51820" -> 1.2.3.4 ; "[2001:db8::1]:51820" -> 2001:db8::1 ; direcciones sin puerto tal cual
+strip_port() {
+    case "$1" in
+        \[*\]:*) printf '%s\n' "$1" | sed 's/^\[\(.*\)\]:[0-9]*$/\1/' ;;
+        \[*\]) printf '%s\n' "$1" | sed 's/^\[\(.*\)\]$/\1/' ;;
+        *:*:*) printf '%s\n' "$1" ;;
+        *:*) printf '%s\n' "${1%:*}" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+is_ipv4() { printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; }
+is_ipv6() { printf '%s' "$1" | grep -Eq '^[0-9a-fA-F:]*:[0-9a-fA-F:.]*$'; }
+
+parse_opts() {
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --iface) [ $# -ge 2 ] || die "--iface requiere un valor"; VPN_IFACE=$2; shift ;;
+            --endpoint) [ $# -ge 2 ] || die "--endpoint requiere un valor"; ENDPOINTS="$ENDPOINTS $(strip_port "$2")"; shift ;;
+            --tor-uid) [ $# -ge 2 ] || die "--tor-uid requiere un valor"; TOR_UID=$2; shift ;;
+            -h|--help) usage; exit 0 ;;
+            *) die "opción desconocida: $1 (usa --help)" ;;
+        esac
+        shift
+    done
+}
+
+current_profile() { cat "$PROFILE_FILE" 2>/dev/null || echo direct; }
+save_profile() { mkdir -p "$STATE_DIR"; echo "$1" > "$PROFILE_FILE"; chmod 0644 "$PROFILE_FILE"; }
+
+detect_vpn_iface() {
+    [ -n "$VPN_IFACE" ] && return 0
+    VPN_IFACE=$(ip -o link show type wireguard 2>/dev/null | awk -F': ' 'NR == 1 { print $2 }')
+    [ -n "$VPN_IFACE" ] && return 0
+    VPN_IFACE=$(ip -o link show up 2>/dev/null | awk -F': ' '{ print $2 }' | sed 's/@.*//' \
+        | grep -E '^(tun|tap|wg|ppp)[0-9]*$' | head -n 1)
+    [ -n "$VPN_IFACE" ] || die "no se encuentra ningún túnel (wg*, tun*, tap*). Conecta la VPN o indica --iface"
+}
+
+# Extremos del túnel: lo único que puede salir por las interfaces físicas en el perfil vpn.
+detect_endpoints() {
+    raw="$ENDPOINTS"
+    if command -v wg >/dev/null 2>&1; then
+        raw="$raw $(wg show "$VPN_IFACE" endpoints 2>/dev/null | awk '$2 != "(none)" { print $2 }' || true)"
+    fi
+    # Clientes en espacio de usuario (OpenVPN): dirección remota de sus sockets.
+    raw="$raw $(ss -Hnup 2>/dev/null | awk '/"openvpn"/ { print $(NF-1) }' || true)"
+    raw="$raw $(ss -Hntp state established 2>/dev/null | awk '/"openvpn"/ { print $(NF-1) }' || true)"
+    # Conexiones VPN activas de NetworkManager ("remote = host[:puerto]").
+    if command -v nmcli >/dev/null 2>&1; then
+        raw="$raw $(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2 == "vpn" { print $1 }' \
+            | while IFS= read -r conn; do
+                nmcli -g vpn.data connection show "$conn" 2>/dev/null | tr ',' '\n' | sed -n 's/^ *remote *= *//p' | awk '{ print $1 }'
+            done || true)"
+    fi
+    for item in $raw; do
+        host=$(strip_port "$item")
+        if is_ipv4 "$host"; then
+            EP4="$EP4 $host"
+        elif is_ipv6 "$host"; then
+            EP6="$EP6 $host"
+        else
+            EP4="$EP4 $(getent ahostsv4 "$host" 2>/dev/null | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
+            EP6="$EP6 $(getent ahostsv6 "$host" 2>/dev/null | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
+        fi
+    done
+    # shellcheck disable=SC2086
+    EP4=$(printf '%s\n' $EP4 | sort -u | tr '\n' ' ')
+    # shellcheck disable=SC2086
+    EP6=$(printf '%s\n' $EP6 | sort -u | tr '\n' ' ')
+    [ -n "${EP4## }" ] || [ -n "${EP6## }" ] \
+        || die "no se detecta el extremo del túnel $VPN_IFACE; indica --endpoint IP[:PUERTO]"
+}
+
+join_commas() { printf '%s\n' "$@" | sed '/^$/d' | paste -sd, - | sed 's/,/, /g'; }
+
+# Idioma nftables: crear vacía y borrar antes de definir hace la carga atómica e idempotente.
+render_reset() {
+    cat <<RULES
+table $KS_TABLE {}
+delete table $KS_TABLE
+table $TOR_TABLE {}
+delete table $TOR_TABLE
+RULES
+}
+
+render_direct() { render_reset; }
+
+render_vpn() {
+    render_reset
+    cat <<RULES
+table $KS_TABLE {
+    chain output {
+        type filter hook output priority 10; policy drop;
+        oif "lo" accept
+        oifname "$VPN_IFACE" accept comment "túnel VPN"
+RULES
+    if [ -n "${EP4## }" ]; then
+        # shellcheck disable=SC2086
+        printf '        ip daddr { %s } accept comment "extremo del túnel"\n' "$(join_commas $EP4)"
+    fi
+    if [ -n "${EP6## }" ]; then
+        # shellcheck disable=SC2086
+        printf '        ip6 daddr { %s } accept comment "extremo del túnel"\n' "$(join_commas $EP6)"
+    fi
+    cat <<RULES
+        udp sport 68 udp dport 67 accept comment "DHCP"
+        icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept comment "descubrimiento de vecinos"
+        counter drop comment "cti-netprofile vpn: bloqueado"
+    }
+}
+RULES
+}
+
+render_tor() {
+    render_reset
+    cat <<RULES
+table $KS_TABLE {
+    chain output {
+        type filter hook output priority 10; policy drop;
+        oif "lo" accept
+        meta skuid $TOR_UID accept comment "instancia de Tor $TOR_INSTANCE"
+        udp sport 68 udp dport 67 accept comment "DHCP"
+        icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept comment "descubrimiento de vecinos"
+        counter drop comment "cti-netprofile tor: bloqueado"
+    }
+}
+table $TOR_TABLE {
+    chain output {
+        type nat hook output priority -100; policy accept;
+        meta skuid $TOR_UID return
+        udp dport 53 redirect to :$TOR_DNS_PORT comment "DNS por Tor"
+        ip daddr 127.0.0.0/8 return
+        meta l4proto tcp redirect to :$TOR_TRANS_PORT comment "TCP por Tor"
+    }
+}
+RULES
+}
+
+apply_ruleset() {
+    tmp=$(mktemp)
+    "$1" > "$tmp"
+    if ! nft -c -f "$tmp"; then
+        rm -f "$tmp"
+        die "las reglas generadas no son válidas (cti-netprofile render $2 para verlas)"
+    fi
+    nft -f "$tmp"
+    rm -f "$tmp"
+}
+
+flush_conntrack() {
+    # Corta las conexiones abiertas antes del cambio de perfil para que no sigan saliendo por la vía antigua.
+    command -v conntrack >/dev/null 2>&1 && conntrack -F >/dev/null 2>&1 || true
+}
+
+reload_nm() {
+    systemctl is-active -q NetworkManager 2>/dev/null || return 0
+    nmcli general reload >/dev/null 2>&1 || systemctl reload NetworkManager 2>/dev/null || true
+}
+
+dns_to_tor() {
+    mkdir -p "$STATE_DIR"
+    if [ ! -e "$RESOLV_BACKUP" ] && [ -e /etc/resolv.conf ]; then
+        cp -P /etc/resolv.conf "$RESOLV_BACKUP"
+    fi
+    printf '# Generado por cti-netprofile tor: el DNS lo resuelve Tor, NetworkManager no toca resolv.conf\n[main]\ndns=none\nrc-manager=unmanaged\n' > "$NM_DROPIN"
+    reload_nm
+    rm -f /etc/resolv.conf
+    printf '# cti-netprofile tor: las consultas a 127.0.0.1:53 se redirigen al DNSPort de Tor\nnameserver 127.0.0.1\n' > /etc/resolv.conf
+}
+
+restore_dns() {
+    [ -e "$NM_DROPIN" ] || [ -e "$RESOLV_BACKUP" ] || return 0
+    rm -f "$NM_DROPIN"
+    if [ -e "$RESOLV_BACKUP" ]; then
+        rm -f /etc/resolv.conf
+        mv "$RESOLV_BACKUP" /etc/resolv.conf
+    fi
+    reload_nm
+}
+
+stop_tor_instance() {
+    systemctl is-active -q "tor@$TOR_INSTANCE" 2>/dev/null && systemctl stop "tor@$TOR_INSTANCE" || true
+}
+
+wait_tor() {
+    i=0
+    while [ $i -lt 30 ]; do
+        if ss -Hltn "sport = :$TOR_TRANS_PORT" 2>/dev/null | grep -q .; then
+            return 0
+        fi
+        i=$((i + 1)); sleep 1
+    done
+    echo "Aviso: la instancia de Tor aún no escucha en $TOR_TRANS_PORT; revisa: journalctl -u tor@$TOR_INSTANCE" >&2
+}
+
+profile_direct() {
+    apply_ruleset render_direct direct
+    stop_tor_instance
+    restore_dns
+    flush_conntrack
+    save_profile direct
+    echo "Perfil direct activo: solo el cortafuegos base (entradas cerradas, salidas libres)."
+}
+
+profile_vpn() {
+    detect_vpn_iface
+    detect_endpoints
+    apply_ruleset render_vpn vpn
+    stop_tor_instance
+    restore_dns
+    flush_conntrack
+    save_profile vpn
+    echo "Perfil vpn activo: solo sale tráfico por $VPN_IFACE y hacia ${EP4}${EP6}"
+    echo "Si el túnel cae, nada sale. Si el DNS no responde, la VPN no entrega resolvedor:"
+    echo "configúralo en la conexión (nmcli connection modify NOMBRE ipv4.dns 9.9.9.9), nunca el de la LAN."
+    echo "Comprueba con: cti-netcheck"
+}
+
+profile_tor() {
+    TOR_UID=$(id -u "$TOR_USER" 2>/dev/null) \
+        || die "no existe el usuario $TOR_USER: falta la instancia de Tor (sudo tor-instance-create $TOR_INSTANCE)"
+    systemctl start "tor@$TOR_INSTANCE" || die "no se pudo arrancar tor@$TOR_INSTANCE"
+    apply_ruleset render_tor tor
+    dns_to_tor
+    flush_conntrack
+    save_profile tor
+    wait_tor
+    echo "Perfil tor activo: todo el TCP y el DNS salen por Tor; UDP, ICMP e IPv6 están bloqueados."
+    echo "Tor Browser lanzaría un segundo Tor dentro de Tor: en este perfil usa Firefox, o Tor Browser con"
+    echo "TOR_SKIP_LAUNCH=1 TOR_SOCKS_PORT=9052. Comprueba con: cti-netcheck  (debe decir 'Tor: SI')"
+}
+
+status() {
+    echo "Perfil          : $(current_profile)"
+    # shellcheck disable=SC2086
+    if nft list table $KS_TABLE >/dev/null 2>&1; then echo "Kill switch     : activo"; else echo "Kill switch     : inactivo"; fi
+    # shellcheck disable=SC2086
+    if nft list table $TOR_TABLE >/dev/null 2>&1; then echo "Redirección Tor : activa"; else echo "Redirección Tor : inactiva"; fi
+    echo "Instancia Tor   : $(systemctl is-active "tor@$TOR_INSTANCE" 2>/dev/null || true)"
+    tunnels=$( (ip -o link show type wireguard 2>/dev/null; ip -o link show up 2>/dev/null | grep -E '^[0-9]+: (tun|tap|ppp)') \
+        | awk -F': ' '{ print $2 }' | sed 's/@.*//' | paste -sd' ' -)
+    echo "Túneles         : ${tunnels:-ninguno}"
+    echo "DNS local       : $(awk '/^nameserver/ { print $2; exit }' /etc/resolv.conf 2>/dev/null || echo '?')"
+    echo
+    echo "Verifica la salida real con: cti-netcheck"
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case "$cmd" in
+    status) need_root status; parse_opts "$@"; status ;;
+    direct) need_root direct; parse_opts "$@"; profile_direct ;;
+    vpn)    need_root vpn; parse_opts "$@"; profile_vpn ;;
+    tor)    need_root tor; parse_opts "$@"; profile_tor ;;
+    render)
+        sub=${1:-}
+        [ $# -gt 0 ] && shift
+        parse_opts "$@"
+        case "$sub" in
+            direct) render_direct ;;
+            vpn) detect_vpn_iface; detect_endpoints; render_vpn ;;
+            tor)
+                [ -n "$TOR_UID" ] || TOR_UID=$(id -u "$TOR_USER" 2>/dev/null) \
+                    || die "no existe el usuario $TOR_USER; indica --tor-uid UID"
+                render_tor ;;
+            *) die "render requiere direct, vpn o tor" ;;
+        esac ;;
+    -h|--help|"") usage; exit 0 ;;
+    *) die "orden desconocida: $cmd (usa --help)" ;;
+esac

@@ -83,6 +83,8 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   envoltorio para ejecutarlo desde el repositorio.
 - Servicios con impacto en OPSEC o recursos (Tor, Docker, freshclam, dnscrypt) instalados pero
   **deshabilitados**: el analista los activa de forma consciente.
+- Perfiles de red en `/opt/cti/netprofile/` (torrc de la instancia `tor@ctidistro`) y `cti-netprofile`;
+  sus reglas nftables se validan en CI con `nft -c` (`tests/check-netprofile.sh`).
 
 ## Evolución prevista
 
