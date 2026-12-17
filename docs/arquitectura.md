@@ -85,6 +85,8 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   **deshabilitados**: el analista los activa de forma consciente.
 - Perfiles de red en `/opt/cti/netprofile/` (torrc de la instancia `tor@ctidistro`) y `cti-netprofile`;
   sus reglas nftables se validan en CI con `nft -c` (`tests/check-netprofile.sh`).
+- Identidades ficticias en `~/.local/share/cti/personas/` gestionadas por `cti-persona`; la CI lo prueba
+  con navegador, red y salida simulados (`tests/check-persona.sh`).
 
 ## Evolución prevista
 

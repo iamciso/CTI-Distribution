@@ -102,6 +102,7 @@ cti	desktop	Wireshark	org.wireshark.Wireshark.desktop	Análisis de capturas de r
 
 opsec	help	cti-netprofile	sudo cti-netprofile --help	Perfil de red: directo, VPN con kill switch o Tor transparente
 opsec	help	cti-netcheck	cti-netcheck	Comprobación de IP pública, Tor, DNS y MAC
+opsec	help	cti-persona	cti-persona --help	Identidades ficticias: Firefox, red, bóveda y diario propios
 opsec	desktop	Tor Browser	torbrowser.desktop	Navegación anónima por Tor
 opsec	desktop	OnionShare	org.onionshare.OnionShare.desktop	Compartir ficheros vía Tor
 opsec	desktop	OpenSnitch	opensnitch_ui.desktop	Cortafuegos de aplicaciones (sudo systemctl start opensnitch)

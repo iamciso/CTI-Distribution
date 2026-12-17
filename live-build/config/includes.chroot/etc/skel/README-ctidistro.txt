@@ -9,8 +9,10 @@ Antes de investigar:
   sudo systemctl start tor   Tor SOCKS 9050 para proxychains4/torsocks sin cambiar de perfil.
 
 Durante la investigacion:
+  cti-persona new NOMBRE --net vpn   Identidad ficticia: Firefox, boveda y diario propios.
+  cti-persona open NOMBRE            Solo abre si el perfil de red activo es el suyo.
   cti-evidence <fichero> "nota"   Hashea y registra el fichero en ~/Evidence/manifest.csv
-  Firefox incluye Multi-Account Containers para separar identidades.
+  Firefox incluye Multi-Account Containers para separaciones ligeras.
 
 Plataformas (requieren Docker: sudo systemctl start docker):
   /opt/cti/stacks/           OpenCTI, MISP, ATT&CK Navigator y SpiderFoot via Docker.

@@ -95,8 +95,15 @@ seguido de `sudo dconf update`.
 2. Elige el perfil de red y compruébalo: `sudo cti-netprofile vpn` o `sudo cti-netprofile tor` y
    después `cti-netcheck` (debe mostrar la IP del túnel o `Tor: SI`). Si el túnel cae, el kill switch
    corta toda la salida en lugar de dejar escapar tu IP. Para una sola herramienta sin cambiar de perfil
-   sirven Tor Browser o `proxychains4` con `sudo systemctl start tor`. Nunca mezcles cuentas reales con
-   identidades ficticias en el mismo navegador.
+   sirven Tor Browser o `proxychains4` con `sudo systemctl start tor`.
+   Si necesitas iniciar sesión en plataformas, hazlo siempre con una identidad ficticia de `cti-persona`,
+   nunca en el Firefox normal ni con cuentas reales:
+
+   ```bash
+   cti-persona new ana-osint --net vpn     # una vez: perfil, bóveda KeePassXC y diario propios
+   cti-persona open ana-osint              # se niega si el perfil de red activo no es vpn
+   cti-persona note ana-osint "Alta en foro X"
+   ```
 3. Recolecta con las herramientas de las categorías 1 y 2. Ejemplos:
 
    ```bash
@@ -214,6 +221,7 @@ sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enabl
 | GRUB pide contraseña y cae a su consola | Volúmenes LUKS2 con Argon2 no son compatibles con GRUB; el instalador usa LUKS1 por este motivo |
 | OpenSCAP marca todas las reglas como no aplicables | trixie aún no incluye la guía SSG de Debian 13; usa el resultado de Lynis |
 | Sin teclado ni USB en hardware real | USBGuard estaba activado con una política vacía; en la imagen actual está apagado por defecto |
+| `cti-persona open` dice que el perfil de red no coincide | Es intencionado: activa la red de la identidad (`sudo cti-netprofile vpn`) o cámbiala de forma consciente con `cti-persona set NOMBRE --net RED` |
 | Sin red tras `cti-netprofile vpn` | Es el kill switch: el túnel no está arriba o la VPN no entrega DNS; `sudo cti-netprofile status`, reconecta la VPN y vuelve a aplicar el perfil, o `sudo cti-netprofile direct` |
 | `cti-netprofile tor` tarda o `cti-netcheck` no dice `Tor: SI` | Tor aún se está conectando: `journalctl -u tor@ctidistro -f`; en redes que bloquean Tor hacen falta puentes (`Bridge` en `/etc/tor/instances/ctidistro/torrc`) |
 | VirtualBox muy lento en Windows | Hyper-V o WSL2 activos obligan a VirtualBox a usar su modo de compatibilidad |

@@ -25,7 +25,8 @@ riesgos que la distribución debe reducir:
 | 3 | Tor, Docker/containerd, freshclam, dnscrypt y OpenSnitch instalados pero apagados | hook `0300` |
 | 1, 3 | `cti-netprofile`: perfiles de red con kill switch en nftables. `vpn` solo deja salir tráfico por el túnel y hacia su extremo; `tor` torifica de forma transparente TCP y DNS con una instancia de Tor dedicada y bloquea UDP, ICMP e IPv6 | `usr/local/bin/cti-netprofile`, `opt/cti/netprofile/torrc` |
 | 1 | `cti-netcheck` verifica perfil activo, IP pública, salida por Tor y resolvedor DNS antes de empezar | `usr/local/bin/cti-netcheck` |
-| 2 | Multi-Account Containers para separar identidades; Tor Browser para la máxima separación | Firefox / torbrowser-launcher |
+| 2 | `cti-persona`: cada identidad ficticia con su perfil de Firefox endurecido, su red obligatoria, su bóveda KeePassXC y un diario de uso con la IP de salida | `usr/local/bin/cti-persona` |
+| 2 | Multi-Account Containers para separaciones ligeras; Tor Browser para la máxima separación | Firefox / torbrowser-launcher |
 | 4 | Firejail y AppArmor para abrir ficheros sospechosos; triaje con yara/oletools/capa antes de abrir | listas 30 y 40 |
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
 | 6 | `cti-evidence`: SHA-256, marca UTC, analista, nota, captura de páginas (PNG, PDF, HTML, WARC) y sello OpenTimestamps | `usr/local/bin/cti-evidence` |
@@ -70,6 +71,31 @@ Decisiones de diseño:
   configuración olvidada no sorprenda al siguiente arranque.
 - **Limitaciones conocidas.** Sin NTP en `tor` (UDP bloqueado); la red local es inaccesible en `tor`
   (como en Tails); las aplicaciones que usan UDP (vídeo en directo, QUIC) no funcionan en `tor`.
+
+## Identidades ficticias (`cti-persona`)
+
+Cada identidad (sock puppet) vive en `~/.local/share/cti/personas/NOMBRE` con permisos 700:
+
+| Elemento | Qué aporta |
+|---|---|
+| Perfil de Firefox propio | Cookies, historial, caché y extensiones separados de cualquier otra identidad; se lanza con `--no-remote` para no compartir proceso |
+| `user.js` endurecido | `resistFingerprinting` (zona horaria UTC, idioma en-US, ventana estándar), WebRTC y geolocalización desactivados, sin conexiones especulativas ni contraseñas guardadas |
+| Red obligatoria | Se fija al crearla (`--net` con `direct`, `vpn` o `tor`, sin valor por defecto) y `open` se niega a lanzar el navegador si `cti-netprofile` no está en esa red; en `tor` además verifica que la salida es Tor |
+| Bóveda KeePassXC propia | Credenciales, teléfono, correo y datos de la leyenda de cada identidad, con contraseña distinta |
+| Diario `journal.csv` | Alta, cada apertura y cierre con fecha UTC, perfil de red e IP de salida, cambios de red y notas: permite reconstruir desde dónde se usó cada identidad |
+| Carpeta de descargas y lanzador | Las descargas no se mezclan; el lanzador aparece en la carpeta OPSEC del menú |
+
+```bash
+cti-persona new ana-osint --net vpn       # pide la contraseña de su bóveda
+sudo cti-netprofile vpn
+cti-persona open ana-osint
+cti-persona note ana-osint "Alta en foro X; verificación con número virtual"
+cti-persona list
+```
+
+La identidad no oculta lo que el analista hace dentro del navegador: el patrón de uso, los horarios y
+el estilo de escritura siguen siendo huella. El diario y las notas sirven para mantener la coherencia de
+la leyenda y para demostrar, si hace falta, que la identidad nunca salió por la red real.
 
 ## Reglas operativas que la herramienta no puede sustituir
 

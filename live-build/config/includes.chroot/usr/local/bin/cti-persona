@@ -1,0 +1,349 @@
+#!/bin/sh
+# cti-persona: identidades ficticias (sock puppets) aisladas por perfil de navegador, red y bóveda.
+#
+# Uso: cti-persona <orden> [argumentos]
+#   new NOMBRE --net direct|vpn|tor [--no-vault]
+#                         Crea la identidad: perfil de Firefox propio y endurecido, carpeta de
+#                         descargas, bóveda KeePassXC propia, lanzador en el menú y diario de uso.
+#   open NOMBRE           Abre su Firefox solo si el perfil de red activo (cti-netprofile) es el de
+#                         la identidad. Registra apertura y cierre con la IP de salida.
+#   list                  Identidades con su red, fecha de alta, último uso y número de sesiones.
+#   show NOMBRE           Ficha de la identidad y últimas entradas de su diario.
+#   note NOMBRE TEXTO     Añade una nota al diario (alta de una cuenta, incidencia, bloqueo...).
+#   vault NOMBRE          Abre su bóveda KeePassXC.
+#   set NOMBRE --net RED  Cambia la red asociada (queda registrado en el diario).
+#   delete NOMBRE         Borra la identidad y todos sus datos (pide escribir el nombre).
+#
+# Datos en ${XDG_DATA_HOME:-~/.local/share}/cti/personas/NOMBRE. Sin persistencia, en el sistema en
+# vivo se pierden al apagar.
+set -eu
+
+STATE_FILE=${CTI_NETPROFILE_STATE:-/run/cti-netprofile/profile}
+IP_URL=${CTI_PERSONA_IP_URL:-https://check.torproject.org/api/ip}
+DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+BASE=$DATA_HOME/cti/personas
+APPS=$DATA_HOME/applications
+
+usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; }
+
+# Los errores se ven también cuando la orden se lanza desde el menú, sin terminal.
+die() {
+    echo "cti-persona: $*" >&2
+    if [ ! -t 2 ] && { [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; } && command -v zenity >/dev/null 2>&1; then
+        zenity --error --width=460 --title="cti-persona" --text="$*" 2>/dev/null || true
+    fi
+    exit 1
+}
+
+valid_name() { printf '%s' "$1" | grep -Eq '^[a-z0-9][a-z0-9_-]{0,31}$'; }
+valid_net() { case "$1" in direct|vpn|tor) return 0 ;; *) return 1 ;; esac; }
+
+pdir() { printf '%s/%s' "$BASE" "$1"; }
+
+require_persona() {
+    [ -n "${1:-}" ] || die "falta el nombre de la identidad"
+    valid_name "$1" || die "nombre no válido: $1 (minúsculas, cifras, - y _; hasta 32 caracteres)"
+    [ -f "$(pdir "$1")/persona.conf" ] || die "no existe la identidad $1 (cti-persona list)"
+}
+
+# Lectura de persona.conf sin ejecutarlo.
+conf_get() { sed -n "s/^$2=//p" "$(pdir "$1")/persona.conf" | tail -n 1; }
+conf_get_or_dash() { v=$(conf_get "$1" "$2"); printf '%s\n' "${v:--}"; }
+conf_set() {
+    f=$(pdir "$1")/persona.conf
+    if grep -q "^$2=" "$f"; then
+        sed -i "s|^$2=.*|$2=$3|" "$f"
+    else
+        echo "$2=$3" >> "$f"
+    fi
+}
+
+now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+active_net() { cat "$STATE_FILE" 2>/dev/null || echo direct; }
+
+csv_field() { printf '"%s"' "$(printf '%s' "$1" | sed 's/"/""/g')"; }
+
+# Diario: timestamp_utc,evento,perfil_red,ip_salida,tor,nota
+journal() {
+    j=$(pdir "$1")/journal.csv
+    [ -f "$j" ] || echo "timestamp_utc,evento,perfil_red,ip_salida,tor,nota" > "$j"
+    printf '%s,%s,%s,%s,%s,%s\n' "$(now_utc)" "$2" "$(active_net)" "${3:--}" "${4:--}" "$(csv_field "${5:-}")" >> "$j"
+}
+
+# IP pública con la que sale la identidad, por la misma vía que usará el navegador.
+egress() {
+    EGRESS_IP=-; EGRESS_TOR=-
+    command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+    resp=$(curl -s --max-time 15 "$IP_URL" 2>/dev/null || true)
+    [ -n "$resp" ] || return 0
+    EGRESS_IP=$(printf '%s' "$resp" | jq -r '.IP // "-"' 2>/dev/null || echo -)
+    EGRESS_TOR=$(printf '%s' "$resp" | jq -r 'if .IsTor == true then "si" elif .IsTor == false then "no" else "-" end' 2>/dev/null || echo -)
+}
+
+find_browser() {
+    if [ -n "${CTI_PERSONA_BROWSER:-}" ]; then echo "$CTI_PERSONA_BROWSER"; return; fi
+    for b in firefox-esr firefox; do
+        command -v "$b" >/dev/null 2>&1 && { echo "$b"; return; }
+    done
+    die "no se encuentra Firefox (firefox-esr)"
+}
+
+net_warning() {
+    case "$1" in
+        direct) echo "Aviso: la identidad saldrá con la IP real de esta red. Úsala solo si eso es intencionado." ;;
+        tor) echo "Nota: muchas plataformas bloquean o marcan las altas desde Tor; para redes sociales suele ir mejor vpn." ;;
+    esac
+}
+
+on_live_without_persistence() {
+    [ -d /run/live ] || return 1
+    ! grep -q ' /run/live/persistence/' /proc/mounts 2>/dev/null
+}
+
+write_userjs() {
+    d=$(pdir "$1")
+    cat > "$d/firefox/user.js" <<PREFS
+// Generado por cti-persona para la identidad "$1". Se reescribe con cada "cti-persona open".
+// Página de inicio con el recordatorio de la identidad y descargas en su propia carpeta.
+user_pref("browser.startup.page", 1);
+user_pref("browser.startup.homepage", "file://$d/start.html");
+user_pref("browser.download.dir", "$d/downloads");
+user_pref("browser.download.folderList", 2);
+user_pref("browser.download.useDownloadDir", true);
+// Huella: resistFingerprinting (zona horaria UTC, idioma en-US, tamaño de ventana estándar).
+user_pref("privacy.resistFingerprinting", true);
+user_pref("privacy.resistFingerprinting.letterboxing", true);
+user_pref("webgl.disabled", true);
+// Fugas de IP y de ubicación.
+user_pref("media.peerconnection.enabled", false);
+user_pref("media.navigator.enabled", false);
+user_pref("geo.enabled", false);
+user_pref("network.dns.disableIPv6", true);
+// Conexiones especulativas y avisos a terceros.
+user_pref("network.prefetch-next", false);
+user_pref("network.dns.disablePrefetch", true);
+user_pref("network.predictor.enabled", false);
+user_pref("network.http.speculative-parallel-limit", 0);
+user_pref("browser.places.speculativeConnect.enabled", false);
+user_pref("browser.urlbar.speculativeConnect.enabled", false);
+user_pref("browser.send_pings", false);
+user_pref("beacon.enabled", false);
+user_pref("network.captive-portal-service.enabled", false);
+user_pref("network.connectivity-service.enabled", false);
+user_pref("browser.safebrowsing.downloads.remote.enabled", false);
+user_pref("network.http.referer.XOriginTrimmingPolicy", 2);
+// Búsquedas, formularios y contraseñas: las credenciales van a la bóveda KeePassXC de la identidad.
+user_pref("browser.search.suggest.enabled", false);
+user_pref("browser.urlbar.suggest.searches", false);
+user_pref("browser.formfill.enable", false);
+user_pref("signon.rememberSignons", false);
+user_pref("identity.fxaccounts.enabled", false);
+user_pref("browser.sessionstore.privacy_level", 2);
+user_pref("browser.shell.checkDefaultBrowser", false);
+PREFS
+}
+
+write_start_page() {
+    d=$(pdir "$1"); net=$(conf_get "$1" NET)
+    cat > "$d/start.html" <<HTML
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Identidad: $1</title>
+<style>
+body{font-family:Inter,system-ui,sans-serif;background:#111827;color:#e5e7eb;margin:0;padding:48px 24px}
+main{max-width:640px;margin:0 auto}
+h1{font-size:28px;margin:0 0 4px}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;background:#7c2d12;color:#fed7aa;font-size:14px}
+li{margin:8px 0;line-height:1.5}
+code{background:#1f2937;padding:1px 6px;border-radius:4px}
+</style></head>
+<body><main>
+<p class="tag">Identidad ficticia · red: $net</p>
+<h1>$1</h1>
+<ul>
+<li>Este navegador pertenece solo a <b>$1</b>. No inicies sesión aquí con cuentas reales ni con otras identidades.</li>
+<li>Credenciales en su bóveda: <code>cti-persona vault $1</code>.</li>
+<li>Descargas en <code>$d/downloads</code>; regístralas como evidencia con <code>cti-evidence</code>.</li>
+<li>Anota cada alta o incidencia: <code>cti-persona note $1 "texto"</code>.</li>
+<li>La zona horaria aparece como UTC y el idioma como en-US: es intencionado (resistFingerprinting).</li>
+</ul>
+</main></body></html>
+HTML
+}
+
+write_launcher() {
+    mkdir -p "$APPS"
+    cat > "$APPS/cti-persona-$1.desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=Identidad: $1
+Comment=Firefox aislado de la identidad $1 (red: $(conf_get "$1" NET))
+Exec=cti-persona open $1
+Icon=avatar-default
+Terminal=false
+Categories=Network;X-CTI-Opsec;
+StartupWMClass=cti-persona-$1
+DESK
+}
+
+cmd_new() {
+    name=${1:-}; [ -n "$name" ] && shift
+    [ -n "$name" ] || die "uso: cti-persona new NOMBRE --net direct|vpn|tor [--no-vault]"
+    valid_name "$name" || die "nombre no válido: $name (minúsculas, cifras, - y _; hasta 32 caracteres)"
+    net=""; vault=1
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --net) [ $# -ge 2 ] || die "--net requiere direct, vpn o tor"; net=$2; shift ;;
+            --no-vault) vault=0 ;;
+            *) die "opción desconocida: $1" ;;
+        esac
+        shift
+    done
+    [ -n "$net" ] || die "indica la red de la identidad: --net direct|vpn|tor (elección consciente, sin valor por defecto)"
+    valid_net "$net" || die "red no válida: $net (direct, vpn o tor)"
+    d=$(pdir "$name")
+    [ ! -e "$d" ] || die "ya existe la identidad $name"
+
+    umask 077
+    mkdir -p "$d/firefox" "$d/downloads"
+    printf 'NAME=%s\nNET=%s\nCREATED=%s\nVAULT=%s\n' "$name" "$net" "$(now_utc)" "-" > "$d/persona.conf"
+    write_userjs "$name"
+    write_start_page "$name"
+    write_launcher "$name"
+    journal "$name" creada - - "red asociada: $net"
+
+    if [ "$vault" -eq 1 ]; then
+        if command -v keepassxc-cli >/dev/null 2>&1 && [ -t 0 ]; then
+            echo "Contraseña de la bóveda de $name (distinta de la de cualquier otra identidad):"
+            if keepassxc-cli db-create --set-password "$d/vault.kdbx"; then
+                conf_set "$name" VAULT "$d/vault.kdbx"
+            else
+                echo "No se creó la bóveda; puedes crearla después con KeePassXC en $d/vault.kdbx" >&2
+            fi
+        else
+            echo "Bóveda no creada (sin terminal o sin keepassxc-cli); créala con KeePassXC en $d/vault.kdbx" >&2
+        fi
+    fi
+
+    echo "Identidad $name creada (red: $net)."
+    echo "  Abrir:  cti-persona open $name   (o menú: Identidad: $name)"
+    echo "  Datos:  $d"
+    net_warning "$net"
+    if on_live_without_persistence; then
+        echo "Aviso: sistema en vivo sin persistencia. La identidad desaparecerá al apagar." >&2
+    fi
+}
+
+cmd_open() {
+    require_persona "${1:-}"
+    name=$1
+    [ "$(id -u)" -ne 0 ] || die "no abras identidades como root; usa tu usuario normal"
+    want=$(conf_get "$name" NET); have=$(active_net)
+    if [ "$want" != "$have" ]; then
+        die "la identidad $name usa la red '$want' y el perfil activo es '$have'. Ejecuta: sudo cti-netprofile $want"
+    fi
+    d=$(pdir "$name")
+    if [ -e "$d/firefox/lock" ] || [ -e "$d/firefox/.parentlock" ] && pgrep -f -- "--profile $d/firefox" >/dev/null 2>&1; then
+        die "la identidad $name ya está abierta"
+    fi
+    egress
+    if [ "$want" = tor ] && [ "$EGRESS_TOR" = no ]; then
+        die "el perfil activo es tor pero la salida no es Tor (IP $EGRESS_IP). Revisa: sudo cti-netprofile status"
+    fi
+    write_userjs "$name"
+    write_start_page "$name"
+    journal "$name" abierta "$EGRESS_IP" "$EGRESS_TOR" ""
+    conf_set "$name" LAST_USED "$(now_utc)"
+    echo "Identidad $name · red $have · IP de salida $EGRESS_IP"
+    browser=$(find_browser)
+    rc=0
+    "$browser" --no-remote --profile "$d/firefox" --name "cti-persona-$name" "file://$d/start.html" || rc=$?
+    journal "$name" cerrada - - "código de salida $rc"
+    return 0
+}
+
+cmd_list() {
+    [ -d "$BASE" ] || { echo "No hay identidades. Crea una con: cti-persona new NOMBRE --net vpn"; return 0; }
+    printf '%-20s %-7s %-21s %-21s %s\n' IDENTIDAD RED ALTA ULTIMO_USO SESIONES
+    found=0
+    for conf in "$BASE"/*/persona.conf; do
+        [ -f "$conf" ] || continue
+        found=1
+        n=$(basename "$(dirname "$conf")")
+        sessions=$(grep -c ',abierta,' "$(dirname "$conf")/journal.csv" 2>/dev/null || true)
+        printf '%-20s %-7s %-21s %-21s %s\n' "$n" "$(conf_get "$n" NET)" "$(conf_get "$n" CREATED)" \
+            "$(conf_get_or_dash "$n" LAST_USED)" "${sessions:-0}"
+    done
+    [ "$found" -eq 1 ] || echo "(ninguna)"
+}
+
+cmd_show() {
+    require_persona "${1:-}"
+    n=$1; d=$(pdir "$n")
+    echo "Identidad : $n"
+    echo "Red       : $(conf_get "$n" NET)"
+    echo "Alta      : $(conf_get "$n" CREATED)"
+    echo "Último uso: $(conf_get_or_dash "$n" LAST_USED)"
+    echo "Bóveda    : $(conf_get "$n" VAULT)"
+    echo "Datos     : $d"
+    echo
+    echo "Diario (últimas 15 entradas):"
+    tail -n 15 "$d/journal.csv" | sed 's/^/  /'
+}
+
+cmd_note() {
+    require_persona "${1:-}"
+    n=$1; shift
+    [ $# -gt 0 ] || die "uso: cti-persona note NOMBRE TEXTO"
+    journal "$n" nota - - "$*"
+    echo "Nota añadida al diario de $n."
+}
+
+cmd_vault() {
+    require_persona "${1:-}"
+    v=$(conf_get "$1" VAULT)
+    [ -n "$v" ] && [ "$v" != "-" ] && [ -f "$v" ] || die "la identidad $1 no tiene bóveda; créala con KeePassXC en $(pdir "$1")/vault.kdbx"
+    command -v keepassxc >/dev/null 2>&1 || die "KeePassXC no está instalado"
+    keepassxc "$v" >/dev/null 2>&1 &
+}
+
+cmd_set() {
+    require_persona "${1:-}"
+    n=$1; shift
+    [ "${1:-}" = "--net" ] && [ -n "${2:-}" ] || die "uso: cti-persona set NOMBRE --net direct|vpn|tor"
+    valid_net "$2" || die "red no válida: $2"
+    old=$(conf_get "$n" NET)
+    [ "$old" != "$2" ] || { echo "La identidad $n ya usa la red $2."; return 0; }
+    conf_set "$n" NET "$2"
+    write_launcher "$n"
+    journal "$n" red-cambiada - - "de $old a $2"
+    echo "Red de $n: $old -> $2 (registrado en el diario)."
+    echo "Aviso: las plataformas ven el cambio de IP; si la cuenta ya existe, puede disparar verificaciones."
+    net_warning "$2"
+}
+
+cmd_delete() {
+    require_persona "${1:-}"
+    n=$1
+    [ -t 0 ] || die "delete requiere confirmación en un terminal"
+    printf 'Se borrarán el perfil, la bóveda, las descargas y el diario de %s.\nEscribe el nombre para confirmar: ' "$n"
+    read -r answer
+    [ "$answer" = "$n" ] || die "confirmación incorrecta; no se ha borrado nada"
+    rm -rf "$(pdir "$n")"
+    rm -f "$APPS/cti-persona-$n.desktop"
+    echo "Identidad $n borrada."
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case "$cmd" in
+    new) cmd_new "$@" ;;
+    open) cmd_open "$@" ;;
+    list) cmd_list ;;
+    show) cmd_show "$@" ;;
+    note) cmd_note "$@" ;;
+    vault) cmd_vault "$@" ;;
+    set) cmd_set "$@" ;;
+    delete) cmd_delete "$@" ;;
+    -h|--help|"") usage ;;
+    *) die "orden desconocida: $cmd (usa --help)" ;;
+esac
