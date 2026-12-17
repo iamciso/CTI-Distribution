@@ -27,7 +27,8 @@ riesgos que la distribución debe reducir:
 | 1 | `cti-netcheck` verifica perfil activo, IP pública, salida por Tor y resolvedor DNS antes de empezar | `usr/local/bin/cti-netcheck` |
 | 2 | `cti-persona`: cada identidad ficticia con su perfil de Firefox endurecido, su red obligatoria, su bóveda KeePassXC y un diario de uso con la IP de salida | `usr/local/bin/cti-persona` |
 | 2 | Multi-Account Containers para separaciones ligeras; Tor Browser para la máxima separación | Firefox / torbrowser-launcher |
-| 4 | Firejail y AppArmor para abrir ficheros sospechosos; triaje con yara/oletools/capa antes de abrir | listas 30 y 40 |
+| 4 | Zona sucia `cti-dirty`: los ficheros recolectados se abren (o se analizan) como copia en un entorno Firejail desechable sin red, sin el home real, sin medios extraíbles ni capacidades | `usr/local/bin/cti-dirty`, `etc/firejail/cti-dirty.profile` |
+| 4 | Medios extraíbles montados con `noexec,nosuid,nodev` | `etc/udisks2/mount_options.conf` |
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
 | 6 | `cti-evidence`: SHA-256, marca UTC, analista, nota, captura de páginas (PNG, PDF, HTML, WARC) y sello OpenTimestamps | `usr/local/bin/cti-evidence` |
 | 4, 5 | Hardening de la estación: sysctl restrictivo, auditd con reglas base, actualizaciones de seguridad automáticas, AppArmor, Secure Boot con shim firmado | `etc/sysctl.d`, `etc/audit/rules.d`, hook `0300`, `auto/config` |
@@ -96,6 +97,34 @@ cti-persona list
 La identidad no oculta lo que el analista hace dentro del navegador: el patrón de uso, los horarios y
 el estilo de escritura siguen siendo huella. El diario y las notas sirven para mantener la coherencia de
 la leyenda y para demostrar, si hace falta, que la identidad nunca salió por la red real.
+
+## Zona sucia (`cti-dirty`)
+
+Todo lo recolectado (documentos, imágenes, páginas guardadas, adjuntos, muestras) se considera hostil.
+`cti-dirty` nunca abre el original: copia el fichero a una carpeta desechable que Firejail monta como
+home, ejecuta la aplicación dentro y borra la carpeta al cerrar.
+
+| Barrera | Cómo |
+|---|---|
+| Sin red | `net none`: espacio de nombres de red propio con solo `lo`; un documento no puede avisar a nadie de que se ha abierto ni descargar una segunda fase |
+| Sin datos del analista | `--private=CARPETA`: el home es la carpeta desechable; casos, claves API, bóvedas y perfiles de las identidades no existen dentro |
+| Sin medios ni sockets sensibles | `disable-mnt` (/media, /mnt, /run/media); agentes GnuPG y de claves, audio bloqueados; en Wayland sin acceso a X11 (`--x11=none`) |
+| Sin privilegios | Sin capacidades, `nonewprivs`, `noroot`, seccomp, `/dev` mínimo, sin 3D, cámara, micrófono ni U2F |
+| Bus de sesión filtrado | LibreOffice y Firefox sin bus; las aplicaciones GTK solo pueden registrar su propio nombre |
+| Aplicación prudente | LibreOffice en modo lectura con perfil nuevo (macros sin firmar desactivadas); HTML en Firefox sin JavaScript salvo `--js` |
+
+Ejecutables, archivos comprimidos y tipos desconocidos no se abren: para ellos están `cti-dirty triage`
+(hashes, ClamAV, pdfid, oleid/olevba, capa, ExifTool y YARA, también ejecutados dentro de la sandbox,
+porque los analizadores procesan contenido hostil) y `cti-dirty shell` (terminal sin red con los
+ficheros copiados). Cada uso queda en `~/.local/share/cti/dirty.log` con el SHA-256.
+
+`cti-dirty selftest` verifica el aislamiento real en la máquina; la CI lo ejecuta con Firejail en cada
+push. El issue original proponía además un usuario `quarantine` separado. Se descartó porque, en Wayland,
+dar a otro usuario una aplicación gráfica exige abrirle el socket del compositor y el directorio de
+runtime, lo que debilita el aislamiento en lugar de reforzarlo.
+
+Los medios extraíbles que monta el escritorio llevan `noexec,nosuid,nodev` (udisks2): un USB recibido
+no puede ejecutar nada por doble clic.
 
 ## Reglas operativas que la herramienta no puede sustituir
 

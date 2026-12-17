@@ -36,7 +36,7 @@
 - [x] `cti-netprofile` (directo / vpn / tor) con kill switch en nftables (#1).
 - [ ] dnscrypt-proxy configurado y activable con un comando.
 - [x] Perfiles de Firefox por identidad y lanzador de "persona": `cti-persona` (#2).
-- [ ] Perfiles Firejail para las herramientas que abren ficheros externos.
+- [x] Perfiles Firejail para las herramientas que abren ficheros externos: zona sucia `cti-dirty` (#3).
 - [ ] CyberChef offline y ATT&CK Navigator sin Docker.
 
 ## Fase 3 - Experiencia de analista

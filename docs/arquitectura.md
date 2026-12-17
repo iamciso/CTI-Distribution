@@ -87,6 +87,8 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   sus reglas nftables se validan en CI con `nft -c` (`tests/check-netprofile.sh`).
 - Identidades ficticias en `~/.local/share/cti/personas/` gestionadas por `cti-persona`; la CI lo prueba
   con navegador, red y salida simulados (`tests/check-persona.sh`).
+- Zona sucia: `cti-dirty` con el perfil `/etc/firejail/cti-dirty.profile`; la CI prueba la elección de
+  aplicación (`tests/check-dirty.sh`) y el aislamiento real con Firejail (`cti-dirty selftest`).
 
 ## Evolución prevista
 

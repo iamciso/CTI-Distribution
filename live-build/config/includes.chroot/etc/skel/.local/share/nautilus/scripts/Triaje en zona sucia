@@ -1,0 +1,6 @@
+#!/bin/sh
+# Nautilus > clic derecho > Scripts > Triaje en zona sucia: hashes, antivirus y análisis por tipo,
+# ejecutados sin red, en un terminal.
+exec gnome-terminal --title="Triaje en zona sucia" -- sh -c '
+for f; do [ -f "$f" ] && cti-dirty triage "$f"; echo; done
+printf "Pulsa Intro para cerrar. "; read -r _' sh "$@"

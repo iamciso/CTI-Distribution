@@ -22,7 +22,7 @@ lynis oscap testssl ssh-audit dnsviz checkdmarc trestle ots unfurl warcio onions
 trivy grype syft osv-scanner visidata mlr csvlook lnav newsboat toot thunderbird plantuml xelatex flatpak calamares auditctl
 cti-update cti-report cti-selfaudit cti-keys cti-feeds cti-extras
 gnome-shell gdm3 nautilus gnome-terminal
-cti-netcheck cti-netprofile cti-persona keepassxc-cli cti-evidence cti-python cti-run cti-smoke-test conntrack
+cti-netcheck cti-netprofile cti-persona keepassxc-cli cti-dirty firejail cti-evidence cti-python cti-run cti-smoke-test conntrack
 docker
 "
 

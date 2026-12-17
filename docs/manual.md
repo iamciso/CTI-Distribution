@@ -113,7 +113,16 @@ seguido de `sudo dconf update`.
    holehe correo@ejemplo.es
    ```
 
-4. Captura cada página relevante como evidencia. `cti-evidence url` guarda PNG, PDF, HTML y WARC,
+4. Nunca abras directamente lo que descargues o recibas. En Nautilus, clic derecho > Scripts >
+   *Abrir en zona sucia* o *Triaje en zona sucia*, o desde un terminal:
+
+   ```bash
+   cti-dirty triage adjunto.docx        # hashes, ClamAV, oleid/olevba, metadatos; sin red
+   cti-dirty open adjunto.docx          # LibreOffice de solo lectura, sin red ni acceso a tu home
+   cti-dirty shell paquete.zip          # terminal sin red para extraer y examinar
+   ```
+
+5. Captura cada página relevante como evidencia. `cti-evidence url` guarda PNG, PDF, HTML y WARC,
    calcula el SHA-256, anota analista, fecha UTC y nota, y sella el hash con OpenTimestamps:
 
    ```bash
@@ -123,8 +132,8 @@ seguido de `sudo dconf update`.
    ```
 
    El manifiesto acumulado está en `~/Evidence/manifest.csv`.
-5. Limpia los metadatos de todo lo que vayas a compartir (`mat2 fichero`).
-6. Redacta el informe con la plantilla (escala Admiralty para las fuentes, niveles de confianza,
+6. Limpia los metadatos de todo lo que vayas a compartir (`mat2 fichero`).
+7. Redacta el informe con la plantilla (escala Admiralty para las fuentes, niveles de confianza,
    etiqueta TLP) y genera el PDF:
 
    ```bash
@@ -222,6 +231,9 @@ sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enabl
 | OpenSCAP marca todas las reglas como no aplicables | trixie aún no incluye la guía SSG de Debian 13; usa el resultado de Lynis |
 | Sin teclado ni USB en hardware real | USBGuard estaba activado con una política vacía; en la imagen actual está apagado por defecto |
 | `cti-persona open` dice que el perfil de red no coincide | Es intencionado: activa la red de la identidad (`sudo cti-netprofile vpn`) o cámbiala de forma consciente con `cti-persona set NOMBRE --net RED` |
+| `cti-dirty open` dice que no abre ese tipo | Ejecutables, comprimidos y tipos desconocidos no se abren: `cti-dirty triage FICHERO` o `cti-dirty shell FICHERO` |
+| Una aplicación no arranca en la zona sucia | `cti-dirty selftest` comprueba el aislamiento; `cti-dirty open --dry-run FICHERO` muestra la orden exacta de Firejail para probarla a mano |
+| No puedo ejecutar un programa desde un USB | Es intencionado (`noexec`): cópialo al disco y analízalo con `cti-dirty triage` antes de nada |
 | Sin red tras `cti-netprofile vpn` | Es el kill switch: el túnel no está arriba o la VPN no entrega DNS; `sudo cti-netprofile status`, reconecta la VPN y vuelve a aplicar el perfil, o `sudo cti-netprofile direct` |
 | `cti-netprofile tor` tarda o `cti-netcheck` no dice `Tor: SI` | Tor aún se está conectando: `journalctl -u tor@ctidistro -f`; en redes que bloquean Tor hacen falta puentes (`Bridge` en `/etc/tor/instances/ctidistro/torrc`) |
 | VirtualBox muy lento en Windows | Hyper-V o WSL2 activos obligan a VirtualBox a usar su modo de compatibilidad |

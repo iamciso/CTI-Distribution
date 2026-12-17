@@ -1,0 +1,341 @@
+#!/bin/sh
+# cti-dirty: zona sucia para ficheros recolectados (documentos, imágenes, páginas, muestras).
+# Cada orden trabaja sobre una COPIA dentro de un entorno Firejail desechable: sin red, sin tu
+# carpeta personal (el home es una carpeta temporal), sin medios extraíbles, sin dispositivos ni
+# capacidades. Al terminar, la copia y todo lo que la aplicación haya escrito se borran.
+#
+# Uso: cti-dirty <orden> [opciones] FICHERO
+#   open [--app APP] [--js] [--keep] [--dry-run] FICHERO
+#                    Abre el fichero con la aplicación adecuada a su tipo. APP: libreoffice,
+#                    papers, loupe, firefox, editor. HTML se abre en Firefox sin JavaScript salvo --js.
+#                    Ejecutables, archivos comprimidos y tipos desconocidos no se abren: usa triage o shell.
+#   triage [--yara DIR] FICHERO
+#                    Triaje sin red: tipo, hashes, ClamAV, pdfid u oleid/olevba o capa según el tipo,
+#                    metadatos con ExifTool y reglas YARA opcionales.
+#   shell [FICHERO...]
+#                    Terminal sin red con los ficheros copiados en un home desechable (extraer
+#                    archivos comprimidos, strings, xxd...).
+#   selftest         Comprueba el aislamiento real: red, home, medios, capacidades y sockets.
+#
+# Registro de uso en ${XDG_DATA_HOME:-~/.local/share}/cti/dirty.log (fecha, SHA-256, tipo, orden).
+set -eu
+
+PROFILE=${CTI_DIRTY_PROFILE:-/etc/firejail/cti-dirty.profile}
+DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+LOG=$DATA_HOME/cti/dirty.log
+BOXES=${XDG_CACHE_HOME:-$HOME/.cache}/cti-dirty
+
+usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; }
+
+die() {
+    echo "cti-dirty: $*" >&2
+    if [ ! -t 2 ] && { [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; } && command -v zenity >/dev/null 2>&1; then
+        zenity --error --width=460 --title="Zona sucia" --text="$*" 2>/dev/null || true
+    fi
+    exit 1
+}
+
+need_firejail() {
+    command -v firejail >/dev/null 2>&1 || die "Firejail no está instalado"
+    [ -r "$PROFILE" ] || die "no se encuentra el perfil $PROFILE"
+}
+
+# Entorno desechable: carpeta propia del usuario, fuera de cualquier enlace simbólico, que Firejail
+# monta como home dentro de la sandbox.
+new_box() {
+    umask 077
+    mkdir -p "$BOXES"
+    BOX=$(mktemp -d "$BOXES/box.XXXXXX")
+    BOX_ID=$(basename "$BOX" | sed 's/^box\.//')
+}
+drop_box() { [ -n "${BOX:-}" ] && [ -d "$BOX" ] && rm -rf "$BOX"; }
+
+# Nombre seguro dentro de la sandbox (sin espacios ni caracteres de control).
+safe_name() { printf '%s' "$(basename -- "$1")" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-120; }
+
+copy_in() {
+    name=$(safe_name "$1")
+    cp -- "$1" "$BOX/$name"
+    chmod 0444 "$BOX/$name"
+    printf '%s\n' "$name"
+}
+
+log_use() {
+    mkdir -p "$(dirname "$LOG")"
+    [ -f "$LOG" ] || echo "timestamp_utc,orden,sha256,mime,aplicacion,fichero" > "$LOG"
+    sha=$(sha256sum -- "$2" | awk '{ print $1 }')
+    printf '%s,%s,%s,%s,%s,"%s"\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$sha" "$3" "$4" \
+        "$(realpath -- "$2" | sed 's/"/""/g')" >> "$LOG"
+}
+
+mime_of() { file -b --mime-type -- "$1" 2>/dev/null || echo application/octet-stream; }
+
+# Aplicación según el tipo; vacío si el tipo no debe abrirse.
+app_for() {
+    mime=$1; ext=$(printf '%s' "${2##*.}" | tr '[:upper:]' '[:lower:]')
+    case "$mime" in
+        application/pdf) echo papers ;;
+        image/*) echo loupe ;;
+        text/html|application/xhtml+xml) echo firefox ;;
+        application/msword|application/rtf|text/rtf|text/csv|application/vnd.ms-*|\
+        application/vnd.openxmlformats-officedocument.*|application/vnd.oasis.opendocument.*|\
+        application/CDFV2|application/x-ole-storage) echo libreoffice ;;
+        application/zip|application/octet-stream)
+            case "$ext" in
+                docx|docm|xlsx|xlsm|pptx|pptm|odt|ods|odp|doc|xls|ppt|rtf) echo libreoffice ;;
+            esac ;;
+        text/*|application/json|application/xml) echo editor ;;
+    esac
+}
+
+# Orden y bus de sesión de cada aplicación. Las aplicaciones GTK registran su nombre en el bus;
+# el resto no necesita bus de sesión.
+app_command() {
+    app=$1; target=$2
+    case "$app" in
+        papers) APP_DBUS="--dbus-user=filter --dbus-user.own=org.gnome.Papers"
+                APP_CMD="papers"; command -v papers >/dev/null 2>&1 || APP_CMD="evince" ;;
+        loupe) APP_DBUS="--dbus-user=filter --dbus-user.own=org.gnome.Loupe"; APP_CMD="loupe" ;;
+        editor) APP_DBUS="--dbus-user=filter --dbus-user.own=org.gnome.TextEditor"; APP_CMD="gnome-text-editor --standalone" ;;
+        libreoffice) APP_DBUS="--dbus-user=none"; APP_CMD="libreoffice --norestore --nologo --view" ;;
+        firefox) APP_DBUS="--dbus-user=none"
+                 APP_CMD="firefox-esr --no-remote --new-instance --profile $HOME/.dirty-firefox" ;;
+        *) die "aplicación desconocida: $app (libreoffice, papers, loupe, firefox, editor)" ;;
+    esac
+    APP_ARGS="$HOME/$target"
+}
+
+# Firefox de la zona sucia: perfil nuevo, sin JavaScript salvo --js, sin red de todos modos.
+prepare_firefox() {
+    mkdir -p "$BOX/.dirty-firefox"
+    {
+        echo 'user_pref("browser.shell.checkDefaultBrowser", false);'
+        echo 'user_pref("datareporting.policy.dataSubmissionEnabled", false);'
+        echo 'user_pref("browser.aboutwelcome.enabled", false);'
+        if [ "$1" -eq 1 ]; then
+            echo 'user_pref("javascript.enabled", true);'
+        else
+            echo 'user_pref("javascript.enabled", false);'
+        fi
+    } > "$BOX/.dirty-firefox/user.js"
+}
+
+# En Wayland, sin acceso al servidor X: una aplicación comprometida no puede espiar otras ventanas.
+display_opts() {
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        DISPLAY_OPTS="--x11=none"
+        DISPLAY_ENV="GDK_BACKEND=wayland QT_QPA_PLATFORM=wayland MOZ_ENABLE_WAYLAND=1 SAL_USE_VCLPLUGIN=gtk3"
+    else
+        DISPLAY_OPTS=""; DISPLAY_ENV=""
+    fi
+}
+
+# Opciones comunes de Firejail. Cada orden escribe "firejail $FJ_COMMON --profile=... --private=..."
+# con las rutas entre comillas, para que un home con espacios no rompa la línea.
+FJ_COMMON='--quiet'
+
+cmd_open() {
+    app=""; js=0; keep=0; dry=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --app) [ $# -ge 2 ] || die "--app requiere un valor"; app=$2; shift ;;
+            --js) js=1 ;;
+            --keep) keep=1 ;;
+            --dry-run) dry=1 ;;
+            --) shift; break ;;
+            -*) die "opción desconocida: $1" ;;
+            *) break ;;
+        esac
+        shift
+    done
+    file=${1:-}
+    if [ -z "$file" ] && { [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; } && command -v zenity >/dev/null 2>&1; then
+        file=$(zenity --file-selection --title="Fichero para abrir en la zona sucia" 2>/dev/null) || exit 0
+    fi
+    [ -n "$file" ] || die "uso: cti-dirty open [--app APP] FICHERO"
+    [ -f "$file" ] || die "no existe el fichero: $file"
+    mime=$(mime_of "$file")
+    [ -n "$app" ] || app=$(app_for "$mime" "$file")
+    [ -n "$app" ] || die "no se abre un fichero de tipo $mime en la zona sucia. Usa: cti-dirty triage \"$file\" (análisis) o cti-dirty shell \"$file\" (terminal sin red)"
+    [ "$dry" -eq 1 ] || need_firejail
+
+    new_box
+    trap 'drop_box' EXIT
+    trap 'exit 130' INT TERM
+    name=$(copy_in "$file")
+    app_command "$app" "$name"
+    [ "$app" = firefox ] && prepare_firefox "$js"
+    display_opts
+    log_use open "$file" "$mime" "$app"
+
+    # shellcheck disable=SC2086
+    set -- firejail $FJ_COMMON "--profile=$PROFILE" "--private=$BOX" "--name=cti-dirty-$BOX_ID" \
+        $DISPLAY_OPTS $APP_DBUS -- env GSK_RENDERER=cairo $DISPLAY_ENV $APP_CMD "$APP_ARGS"
+    if [ "$dry" -eq 1 ]; then
+        printf '%s\n' "$*"
+        return 0
+    fi
+    echo "Zona sucia $BOX_ID: $name ($mime) con $app, sin red. Se borrará al cerrar." >&2
+    rc=0
+    "$@" || rc=$?
+    if [ "$keep" -eq 1 ]; then
+        trap - EXIT
+        echo "Contenido conservado en $BOX (bórralo cuando termines)." >&2
+    fi
+    return "$rc"
+}
+
+# Script de triaje que se ejecuta DENTRO de la sandbox: los analizadores (ExifTool, olevba, capa...)
+# también procesan contenido hostil y no deben tener red ni ver el home real.
+triage_script() {
+    cat <<'SCRIPT'
+f=$1; rules=$2
+PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+mime=$(file -b --mime-type -- "$f")
+echo "== Fichero =="
+echo "Nombre : $(basename -- "$f")"
+echo "Tamaño : $(stat -c %s -- "$f") bytes"
+echo "Tipo   : $(file -b -- "$f")"
+echo "MIME   : $mime"
+echo
+echo "== Hashes =="
+md5sum -- "$f" | awk '{ print "MD5    : " $1 }'
+sha1sum -- "$f" | awk '{ print "SHA-1  : " $1 }'
+sha256sum -- "$f" | awk '{ print "SHA-256: " $1 }'
+command -v ssdeep >/dev/null 2>&1 && ssdeep -bs -- "$f" | tail -n 1 | sed 's/^/ssdeep : /'
+echo
+echo "== Antivirus (ClamAV) =="
+if ls /var/lib/clamav/*.cvd /var/lib/clamav/*.cld >/dev/null 2>&1; then
+    clamscan --no-summary -- "$f" || true
+else
+    echo "Sin firmas de ClamAV: sudo freshclam (con red) y repite el triaje."
+fi
+echo
+case "$mime" in
+    application/pdf)
+        echo "== PDF (pdfid) =="; pdfid "$f" || true ;;
+    application/msword|application/vnd.ms-*|application/vnd.openxmlformats-officedocument.*|application/rtf|text/rtf|application/CDFV2|application/x-ole-storage|application/zip)
+        echo "== Office (oleid y olevba) =="; oleid "$f" || true; echo; olevba -a "$f" || true ;;
+    application/x-dosexec|application/vnd.microsoft.portable-executable|application/x-executable|application/x-pie-executable|application/x-sharedlib|application/x-mach-binary)
+        echo "== Capacidades del binario (capa, hasta 10 minutos) =="; timeout 600 capa -q "$f" || true ;;
+esac
+echo
+echo "== Metadatos (ExifTool) =="
+exiftool -G1 -s -- "$f" 2>/dev/null | head -n 60 || true
+if [ -n "$rules" ] && [ -d "$rules" ]; then
+    echo
+    echo "== YARA =="
+    find "$rules" -type f \( -name '*.yar' -o -name '*.yara' \) -exec yara -w {} "$f" \; 2>/dev/null || true
+fi
+SCRIPT
+}
+
+cmd_triage() {
+    rules=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --yara) [ $# -ge 2 ] || die "--yara requiere un directorio"; rules=$2; shift ;;
+            --) shift; break ;;
+            -*) die "opción desconocida: $1" ;;
+            *) break ;;
+        esac
+        shift
+    done
+    file=${1:-}
+    [ -n "$file" ] || die "uso: cti-dirty triage [--yara DIR] FICHERO"
+    [ -f "$file" ] || die "no existe el fichero: $file"
+    need_firejail
+    new_box
+    trap 'drop_box' EXIT
+    trap 'exit 130' INT TERM
+    name=$(copy_in "$file")
+    inner_rules=""
+    if [ -n "$rules" ]; then
+        [ -d "$rules" ] || die "no existe el directorio de reglas: $rules"
+        cp -R -- "$rules" "$BOX/yara-rules"
+        inner_rules="$HOME/yara-rules"
+    fi
+    log_use triage "$file" "$(mime_of "$file")" -
+    firejail $FJ_COMMON "--profile=$PROFILE" "--private=$BOX" "--name=cti-dirty-$BOX_ID" --dbus-user=none \
+        -- sh -c "$(triage_script)" sh "$HOME/$name" "$inner_rules"
+}
+
+cmd_shell() {
+    need_firejail
+    new_box
+    trap 'drop_box' EXIT
+    trap 'exit 130' INT TERM
+    for f in "$@"; do
+        [ -f "$f" ] || die "no existe el fichero: $f"
+        copy_in "$f" >/dev/null
+        log_use shell "$f" "$(mime_of "$f")" -
+    done
+    echo "Terminal sin red en la zona sucia $BOX_ID. Ficheros en ~ ; todo se borra al salir (exit)." >&2
+    firejail $FJ_COMMON "--profile=$PROFILE" "--private=$BOX" "--name=cti-dirty-$BOX_ID" --dbus-user=none \
+        -- bash --norc -i
+}
+
+# Pruebas que se ejecutan DENTRO de la sandbox. $1 = fichero testigo creado en el home real.
+selftest_script() {
+    cat <<'SCRIPT'
+canary=$1; fails=0
+ok() { printf 'OK    %s\n' "$1"; }
+ko() { printf 'FALLO %s\n' "$1"; fails=$((fails + 1)); }
+ifaces=$(ls /sys/class/net 2>/dev/null | tr '\n' ' ')
+[ "$ifaces" = "lo " ] && ok "sin red: solo la interfaz lo" || ko "interfaces de red visibles: $ifaces"
+[ ! -e "$canary" ] && ok "el home real no es visible" || ko "el home real es visible ($canary)"
+for d in /media /mnt /run/media; do
+    if [ -e "$d" ] && ls -A "$d" >/dev/null 2>&1 && [ -n "$(ls -A "$d" 2>/dev/null)" ]; then
+        ko "$d es accesible"
+    else
+        ok "$d inaccesible o vacío"
+    fi
+done
+caps=$(awk '/^CapEff/ { print $2 }' /proc/self/status)
+[ "$caps" = "0000000000000000" ] && ok "sin capacidades" || ko "capacidades efectivas: $caps"
+nnp=$(awk '/^NoNewPrivs/ { print $2 }' /proc/self/status)
+[ "$nnp" = "1" ] && ok "sin escalada de privilegios (NoNewPrivs)" || ko "NoNewPrivs=$nnp"
+# Firejail tapa lo bloqueado con un directorio vacío e inaccesible: se comprueba si se puede listar.
+if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "$(ls -A "$XDG_RUNTIME_DIR/gnupg" 2>/dev/null)" ]; then
+    ko "agente GnuPG accesible"
+else
+    ok "agente GnuPG no accesible"
+fi
+if [ -e /tmp/.X11-unix ] && [ -n "$(ls -A /tmp/.X11-unix 2>/dev/null)" ]; then
+    printf 'AVISO %s\n' "sockets X11 visibles (normal en una sesión X11; en Wayland cti-dirty los oculta)"
+else
+    ok "sin sockets X11"
+fi
+exit $fails
+SCRIPT
+}
+
+cmd_selftest() {
+    need_firejail
+    canary="$HOME/.cti-dirty-canary-$$"
+    : > "$canary"
+    new_box
+    trap 'rm -f "$canary"; drop_box' EXIT
+    trap 'exit 130' INT TERM
+    display_opts
+    echo "Comprobando el aislamiento de la zona sucia ($PROFILE)..."
+    rc=0
+    # shellcheck disable=SC2086
+    firejail $FJ_COMMON "--profile=$PROFILE" "--private=$BOX" "--name=cti-dirty-$BOX_ID" $DISPLAY_OPTS \
+        --dbus-user=none -- sh -c "$(selftest_script)" sh "$canary" || rc=$?
+    if [ "$rc" -eq 0 ]; then echo "Zona sucia: aislamiento correcto."; else echo "Zona sucia: $rc comprobaciones fallidas." >&2; fi
+    return "$rc"
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+[ "$(id -u)" -ne 0 ] || [ "$cmd" = "" ] || [ "$cmd" = "-h" ] || [ "$cmd" = "--help" ] \
+    || die "no uses la zona sucia como root; Firejail necesita tu usuario normal"
+case "$cmd" in
+    open) cmd_open "$@" ;;
+    triage) cmd_triage "$@" ;;
+    shell) cmd_shell "$@" ;;
+    selftest) cmd_selftest ;;
+    -h|--help|"") usage ;;
+    *) die "orden desconocida: $cmd (usa --help)" ;;
+esac

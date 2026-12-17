@@ -1,4 +1,4 @@
-.PHONY: build clean check check-netprofile check-persona lint
+.PHONY: build clean check check-netprofile check-persona check-dirty lint
 
 build:
 	cd live-build && sudo lb build 2>&1 | tee build.log
@@ -15,7 +15,11 @@ check-netprofile:
 check-persona:
 	tests/check-persona.sh
 
+check-dirty:
+	tests/check-dirty.sh
+
 lint:
 	shellcheck live-build/auto/* live-build/config/hooks/normal/*.hook.chroot \
 	  live-build/config/includes.chroot/opt/cti/lib/*.sh \
-	  live-build/config/includes.chroot/usr/local/bin/* tests/*.sh tools/stacks/*.sh tools/release/*.sh
+	  live-build/config/includes.chroot/usr/local/bin/* \
+	  live-build/config/includes.chroot/etc/skel/.local/share/nautilus/scripts/* tests/*.sh tools/stacks/*.sh tools/release/*.sh

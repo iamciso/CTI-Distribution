@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Zona sucia
+GenericName=Abrir fichero sospechoso sin red
+Comment=Abre una copia del fichero sin red, sin tu carpeta personal y en un entorno desechable
+Exec=cti-dirty open %f
+Icon=security-low
+Terminal=false
+Categories=X-CTI-Opsec;
+MimeType=application/pdf;application/msword;application/rtf;text/rtf;application/vnd.ms-excel;application/vnd.ms-powerpoint;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.text;application/vnd.oasis.opendocument.spreadsheet;application/vnd.oasis.opendocument.presentation;text/csv;image/png;image/jpeg;image/gif;image/webp;image/tiff;image/bmp;image/svg+xml;image/heic;text/html;application/xhtml+xml;text/plain;

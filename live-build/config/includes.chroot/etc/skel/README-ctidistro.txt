@@ -11,6 +11,9 @@ Antes de investigar:
 Durante la investigacion:
   cti-persona new NOMBRE --net vpn   Identidad ficticia: Firefox, boveda y diario propios.
   cti-persona open NOMBRE            Solo abre si el perfil de red activo es el suyo.
+  cti-dirty triage FICHERO           Analisis sin red de un fichero recolectado.
+  cti-dirty open FICHERO             Abrir una copia sin red ni acceso a tu home (o Nautilus >
+                                     clic derecho > Scripts > Abrir en zona sucia).
   cti-evidence <fichero> "nota"   Hashea y registra el fichero en ~/Evidence/manifest.csv
   Firefox incluye Multi-Account Containers para separaciones ligeras.
 

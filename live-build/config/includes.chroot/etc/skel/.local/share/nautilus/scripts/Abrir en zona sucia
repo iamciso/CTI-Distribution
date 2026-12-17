@@ -1,0 +1,7 @@
+#!/bin/sh
+# Nautilus > clic derecho > Scripts > Abrir en zona sucia: cada fichero se abre en su propia
+# zona desechable sin red (cti-dirty open).
+for f in "$@"; do
+    [ -f "$f" ] && cti-dirty open "$f" &
+done
+wait

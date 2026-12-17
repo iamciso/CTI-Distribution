@@ -57,3 +57,8 @@ if command -v tor-instance-create >/dev/null 2>&1; then
     install -m 0644 /opt/cti/netprofile/torrc /etc/tor/instances/ctidistro/torrc
     systemctl disable tor@ctidistro || true
 fi
+
+# Zona sucia (cti-dirty): scripts de Nautilus "Abrir en zona sucia" y "Triaje en zona sucia" para
+# cada usuario nuevo; perfil de Firejail legible.
+chmod 0755 /etc/skel/.local/share/nautilus/scripts/* 2>/dev/null || true
+chmod 0644 /etc/firejail/cti-dirty.profile /etc/udisks2/mount_options.conf 2>/dev/null || true

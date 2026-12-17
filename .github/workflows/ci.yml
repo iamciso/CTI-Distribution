@@ -49,3 +49,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: tests/check-persona.sh
+
+  check-dirty:
+    name: Prueba de cti-dirty (sin Firejail)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/check-dirty.sh
+
+  dirty-sandbox:
+    name: Aislamiento real de la zona sucia (Firejail)
+    runs-on: ubuntu-latest
+    env:
+      CTI_DIRTY_PROFILE: ${{ github.workspace }}/live-build/config/includes.chroot/etc/firejail/cti-dirty.profile
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq firejail file
+      - name: cti-dirty selftest
+        run: |
+          firejail --version | head -n 1
+          sh live-build/config/includes.chroot/usr/local/bin/cti-dirty selftest
+      - name: Triaje dentro de la sandbox
+        run: |
+          printf 'muestra de prueba\n' > "$RUNNER_TEMP/muestra.txt"
+          sh live-build/config/includes.chroot/usr/local/bin/cti-dirty triage "$RUNNER_TEMP/muestra.txt" | tee "$RUNNER_TEMP/triage.out"
+          grep -q "SHA-256: $(sha256sum "$RUNNER_TEMP/muestra.txt" | cut -d' ' -f1)" "$RUNNER_TEMP/triage.out"
