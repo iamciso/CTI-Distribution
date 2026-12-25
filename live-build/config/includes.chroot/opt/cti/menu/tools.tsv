@@ -109,6 +109,7 @@ opsec	help	cti-timesync	cti-timesync	Desfase del reloj por HTTPS y corrección a
 opsec	help	cti-persona	cti-persona --help	Identidades ficticias: Firefox, red, bóveda y diario propios
 opsec	desktop	Zona sucia	ctidistro-zona-sucia.desktop	Abrir un fichero sospechoso sin red y en un entorno desechable
 opsec	help	cti-dirty	cti-dirty --help	Zona sucia: abrir, triaje y terminal sin red (Firejail)
+opsec	app	Apagado de emergencia	cti-panic	Corta la red, cierra los discos cifrados y apaga (Ctrl+Alt+Mayús+Retroceso)
 opsec	desktop	Tor Browser	torbrowser.desktop	Navegación anónima por Tor
 opsec	desktop	OnionShare	org.onionshare.OnionShare.desktop	Compartir ficheros vía Tor
 opsec	desktop	OpenSnitch	opensnitch_ui.desktop	Cortafuegos de aplicaciones (sudo systemctl start opensnitch)

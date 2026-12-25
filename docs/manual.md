@@ -62,6 +62,9 @@ el usuario, la contraseña y la contraseña de cifrado son los que se elijan en 
    cti-smoke-test
    ```
 
+Recuerda **Ctrl+Alt+Mayús+Retroceso**: es el apagado de emergencia, para cuando alguien va a hacerse con el equipo
+encendido. Avisa durante un segundo y apaga sin guardar nada. Más en `docs/opsec.md`.
+
 ## 3. El menú de herramientas
 
 El menú (icono superior izquierdo o tecla Super) y la parrilla de aplicaciones agrupan las
@@ -73,7 +76,7 @@ herramientas por funcionalidad, al estilo de Kali:
 | 2. Personas y redes sociales | Nombres de usuario, correos, teléfonos, cuentas Google, Instagram, Telegram, archivado de publicaciones |
 | 3. Ficheros, medios y metadatos | ExifTool, mat2, OCR, triaje de PDF y Office, carving, esteganografía, códigos QR |
 | 4. Análisis CTI | CyberChef, ATT&CK Navigator, YARA, capa, Sigma, IOCs, VirusTotal, GreyNoise, secretos en repositorios, JupyterLab |
-| 5. OPSEC y anonimato | Tor Browser, OnionShare, OpenSnitch, KeePassXC, discos cifrados, BleachBit, Firejail |
+| 5. OPSEC y anonimato | Apagado de emergencia, Tor Browser, OnionShare, OpenSnitch, KeePassXC, discos cifrados, BleachBit, Firejail |
 | 6. Evidencias e informes | `cti-case`, `cti-evidence`, `cti-report`, CherryTree, LibreOffice, Thunderbird, warcio, OpenTimestamps |
 | 7. Plataformas | OpenCTI, MISP, SpiderFoot, CISO Assistant, DFIR-IRIS, Timesketch, GoPhish y Miniflux (en contenedores) |
 | 8. Gobernanza y cumplimiento | Lynis, OpenSCAP, testssl, ssh-audit, checkdmarc, OSCAL, Trivy, Grype, Syft, instalador |
@@ -271,6 +274,7 @@ sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemc
 | No aparecen las impresoras o los nombres `.local` | El descubrimiento por la red está apagado; ver "Huella del sistema" en `docs/opsec.md` |
 | `cti-persona open` dice que el perfil de red no coincide | Es intencionado: activa la red de la identidad (`sudo cti-netprofile vpn`) o cámbiala de forma consciente con `cti-persona set NOMBRE --net RED` |
 | `cti-dirty open` dice que no abre ese tipo | Ejecutables, comprimidos y tipos desconocidos no se abren: `cti-dirty triage FICHERO` o `cti-dirty shell FICHERO` |
+| El equipo se ha apagado de golpe | ¿Ctrl+Alt+Mayús+Retroceso? Es el apagado de emergencia; se cambia o se quita en Configuración > Teclado > Atajos personalizados |
 | Una aplicación no arranca en la zona sucia | `cti-dirty selftest` comprueba el aislamiento; `cti-dirty open --dry-run FICHERO` muestra la orden exacta de Firejail para probarla a mano |
 | No puedo ejecutar un programa desde un USB | Es intencionado (`noexec`): cópialo al disco y analízalo con `cti-dirty triage` antes de nada |
 | Sin red tras `cti-netprofile vpn` | Es el kill switch: el túnel no está arriba o la VPN no entrega DNS; `sudo cti-netprofile status`, reconecta la VPN y vuelve a aplicar el perfil, o `sudo cti-netprofile direct` |

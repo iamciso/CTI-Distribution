@@ -41,6 +41,7 @@
 - [x] Huella mínima: arranque sin tráfico propio, nombre de equipo neutro, arkenfox y hora a demanda (#5).
 - [x] Contenedores sin root: Podman en lugar de Docker y `cti-stack` para las plataformas (#6).
 - [x] Trabajo sin conexión con `cti-offline`: CyberChef, ATT&CK Navigator, catálogos STIX y documentación (#9).
+- [x] Apagado de emergencia con un atajo: `cti-panic` (#10).
 
 ## Fase 3 - Experiencia de analista
 

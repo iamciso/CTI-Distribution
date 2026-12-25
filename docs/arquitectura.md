@@ -94,6 +94,10 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   con navegador, red y salida simulados (`tests/check-persona.sh`).
 - Zona sucia: `cti-dirty` con el perfil `/etc/firejail/cti-dirty.profile`; la CI prueba la elección de
   aplicación (`tests/check-dirty.sh`) y el aislamiento real con Firejail (`cti-dirty selftest`).
+- Apagado de emergencia: `cti-panic`, con permiso en `/etc/sudoers.d/ctidistro-panic` para ejecutarse sin contraseña.
+  El último paso corre desde una copia en memoria, porque al borrar la clave del disco del sistema ya no se puede leer
+  ningún programa. La CI apaga máquinas QEMU con discos cifrados y busca las claves en su memoria
+  (`tests/check-panic.sh`).
 
 ## Evolución prevista
 

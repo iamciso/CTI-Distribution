@@ -33,6 +33,7 @@ riesgos que la distribución debe reducir:
 | 4 | Zona sucia `cti-dirty`: los ficheros recolectados se abren (o se analizan) como copia en un entorno Firejail desechable sin red, sin el home real, sin medios extraíbles ni capacidades | `usr/local/bin/cti-dirty`, `etc/firejail/cti-dirty.profile` |
 | 4 | Medios extraíbles montados con `noexec,nosuid,nodev` | `etc/udisks2/mount_options.conf` |
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
+| 5 | Apagado de emergencia con Ctrl+Alt+Mayús+Retroceso: corta la red, borra de la memoria las claves de los discos y apaga | `usr/local/bin/cti-panic` |
 | 6 | `cti-case`: manifiesto por caso, comprobación de hashes y entrega sellada que el destinatario puede verificar | `usr/local/bin/cti-case` |
 | 6 | `cti-evidence url` abre la página con Chromium aislado (nunca `--no-sandbox`) y un perfil de usar y tirar, sin cookies de otras capturas | `usr/local/bin/cti-evidence` |
 | 6 | `cti-evidence`: SHA-256, marca UTC, analista, nota, captura de páginas (PNG, PDF, HTML, WARC) y sello OpenTimestamps | `usr/local/bin/cti-evidence` |
@@ -148,6 +149,48 @@ navegador de la identidad (`cti-persona`) y registra el fichero con `cti-evidenc
 La página se abre con el aislamiento de Chromium activo. Si el sistema no lo permite (root, o user namespaces
 desactivados), la orden avisa y no la abre en Chromium. Para muestras o páginas claramente maliciosas usa además
 la zona sucia (`cti-dirty`) o una VM.
+
+## Apagado de emergencia (`cti-panic`)
+
+Un disco cifrado solo protege con el equipo apagado: mientras funciona, la clave está en la memoria. `cti-panic`
+sirve para cuando alguien va a hacerse con el equipo encendido (riesgo 5).
+
+**Ctrl+Alt+Mayús+Retroceso**, o *Apagado de emergencia* en el menú 5. Aparece un aviso durante un segundo, con un
+botón para cancelar, y a partir de ahí no hay vuelta atrás. Funciona con la pantalla bloqueada y sin contraseña.
+
+| Orden | Qué hace |
+|---|---|
+| `cti-panic` | Con el segundo de espera |
+| `cti-panic --now` | Sin espera |
+| `cti-panic --wipe-ram` | Además sobrescribe la memoria libre antes de apagar |
+| `cti-panic --dry-run` | Enseña qué cortaría y cerraría, sin tocar nada |
+
+Qué hace, por orden:
+
+1. Corta toda la red con nftables, también las conexiones abiertas; después apaga las radios y las interfaces.
+2. Mata los programas del usuario, sin darles tiempo a guardar, y desmonta y cierra los discos externos.
+3. Vuelca a disco lo que ya estaba escrito y pone los sistemas de ficheros en solo lectura.
+4. Borra de la memoria las claves de los volúmenes que siguen abiertos (sistema instalado, persistencia).
+5. Apaga sin esperar a los servicios.
+
+Si algo se atasca, por ejemplo un USB arrancado de golpe, los pasos 3 a 5 se ejecutan solos a los diez segundos.
+
+**Lo que se pierde.** Todo lo que no estuviera guardado. En modo amnésico, la sesión entera, como en cualquier
+apagado.
+
+**Qué no cubre:**
+
+- Sin `--wipe-ram` se borran las claves, pero en la memoria quedan restos de documentos y programas hasta que se
+  desvanecen, normalmente en segundos. Con `--wipe-ram` se sobrescribe casi toda, a cambio de tener el equipo
+  encendido más tiempo: depende de cuánta memoria haya, con un límite de 90 segundos. Las claves se borran antes.
+- La memoria que usa el propio kernel y la de la tarjeta gráfica no se sobrescriben.
+- No protege de una contraseña débil ni de que te obliguen a darla.
+- No borra nada de los discos.
+- Una máquina virtual que capture el teclado se queda con el atajo, y el equipo anfitrión puede guardar una copia
+  de la memoria si la distribución corre dentro de una.
+
+`tests/check-panic.sh` lo comprueba apagando máquinas virtuales de verdad: busca en su memoria las claves de los
+discos antes y después, que no salga ningún paquete tras el corte y que los discos se abran bien al volver.
 
 ## Identidades ficticias (`cti-persona`)
 

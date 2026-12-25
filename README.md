@@ -107,9 +107,10 @@ analista de ciberinteligencia con enfoque de gobernanza (no ofensivo):
 | Identidades ficticias | `cti-persona`: Firefox endurecido, red obligatoria, bóveda KeePassXC y diario de uso por identidad |
 | Zona sucia | `cti-dirty`: abrir, analizar o examinar ficheros recolectados como copia en un entorno Firejail desechable sin red ni acceso al home; USB montados con `noexec` |
 | OPSEC de red | `cti-netprofile`: perfiles direct / vpn / tor con kill switch en nftables y torificación transparente con instancia de Tor dedicada; `cti-netcheck` para verificar; arranque sin tráfico propio |
+| Apagado de emergencia | `cti-panic` o Ctrl+Alt+Mayús+Retroceso: corta la red, borra de la memoria las claves de los discos cifrados y apaga; `--wipe-ram` sobrescribe además la memoria |
 | Estación endurecida | Secure Boot, sysctl, auditd, actualizaciones automáticas, AppArmor, instalador Calamares con cifrado |
 
-Comandos propios: `cti-netprofile`, `cti-netcheck`, `cti-timesync`, `cti-persona`, `cti-dirty`, `cti-case`, `cti-evidence`, `cti-offline`, `cti-keys`, `cti-feeds`, `cti-report`, `cti-selfaudit`,
+Comandos propios: `cti-netprofile`, `cti-netcheck`, `cti-timesync`, `cti-persona`, `cti-dirty`, `cti-panic`, `cti-case`, `cti-evidence`, `cti-offline`, `cti-keys`, `cti-feeds`, `cti-report`, `cti-selfaudit`,
 `cti-update`, `cti-extras`, `cti-smoke-test`, `cti-run`.
 
 ## Documentación

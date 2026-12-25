@@ -21,6 +21,10 @@ Durante la investigacion:
   cti-evidence <fichero> "nota"   Hashea y registra el fichero en el caso activo (o en ~/Evidence)
   Firefox incluye Multi-Account Containers para separaciones ligeras.
 
+Si alguien va a hacerse con el equipo encendido:
+  Ctrl+Alt+Mayus+Retroceso   Corta la red, cierra los discos cifrados y apaga. No guarda nada.
+  cti-panic --wipe-ram       Lo mismo y ademas sobrescribe la memoria (tarda mas).
+
 Plataformas (en contenedores, con tu usuario y sin sudo):
   cti-stack list             OpenCTI, MISP, DFIR-IRIS, Timesketch, SpiderFoot...
   cti-stack up misp          La prepara, la arranca y muestra direccion y contrasena.
