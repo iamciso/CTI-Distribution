@@ -52,6 +52,7 @@ open(p, "w").write(s if n else s.rstrip("\n") + f"\n{k}={v}\n")
 PY
 }
 acceso() { printf 'Usuario:    %s\nContraseña: %s\n' "$1" "$2" > .cti-acceso; }
+# git clone falla si la descarga queda a medias, así que la preparación se detiene sin dejarla por buena.
 clona() { git clone -q --depth 1 "$1" "$DIR"; cd "$DIR"; umask 077; }
 
 prepara_opencti() {
@@ -90,6 +91,12 @@ prepara_misp() {
     pon REDIS_PASSWORD "$(azar 32)"
     pon ENCRYPTION_KEY "$(azar 32)"
     pon INNODB_BUFFER_POOL_SIZE 512M
+    # MISP exige un certificado en ssl/. Lo lee el usuario de nginx del contenedor; en el equipo no llega nadie
+    # más, porque la carpeta de las plataformas solo la abre su dueño.
+    mkdir -p ssl
+    openssl req -x509 -newkey rsa:3072 -sha256 -days 825 -nodes -subj /CN=localhost \
+        -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -keyout ssl/key.pem -out ssl/cert.pem 2>/dev/null
+    chmod 755 ssl; chmod 644 ssl/key.pem ssl/cert.pem
     acceso admin@admin.test "$pass"
 }
 
@@ -117,22 +124,36 @@ primera_ciso-assistant() {
         python manage.py createsuperuser --noinput --email "$USUARIO"
 }
 
+# Su instalador exige root y no comprueba lo que descarga: se hace lo mismo a partir de un clon.
 prepara_timesketch() {
-    # Su instalador exige root para dos ajustes que la imagen ya trae; el resto funciona sin él.
-    mkdir -p "$DIR"; cd "$DIR"; umask 022
-    curl -fsS https://raw.githubusercontent.com/google/timesketch/master/contrib/deploy_timesketch.sh -o instalar.orig
-    # shellcheck disable=SC2016  # patrones de sed, no variables
-    sed -e '/^if \[ "\$EUID"/,/^fi/d' -e '/^sysctl /d' -e '/^if .*vm\.max_map_count/,/^fi/d' \
-        -e 's/^chown /podman unshare chown /' instalar.orig > instalar.sh
-    ! grep -qE 'EUID|^sysctl|/etc/sysctl' instalar.sh || die "el instalador de Timesketch ha cambiado; revisa $DIR/instalar.orig"
-    START_CONTAINER='' bash instalar.sh --skip-create-user <<< n > instalar.log
-    [ -s timesketch/docker-compose.yml ] && [ -s timesketch/etc/timesketch/timesketch.conf ] || die "descarga incompleta; ver $DIR/instalar.log"
-    mv timesketch/* .; rmdir timesketch 2>/dev/null || rm -f timesketch/.env; rmdir timesketch 2>/dev/null || true
-    mv config.env .env; chmod 600 .env
+    local pg; pg=$(azar 32)
+    git clone -q --depth 1 https://github.com/google/timesketch.git "$DIR/origen"
+    cd "$DIR"; umask 022
+    mkdir -p data/postgresql data/opensearch logs upload etc
+    podman unshare chown 1000 data/opensearch
+    cp -R origen/data etc/timesketch
+    cp origen/contrib/nginx.conf etc/nginx.conf
+    cp origen/docker/release/docker-compose.yml .
+    (umask 077; cp origen/docker/release/config.env .env)
+    sed -i -e "s|<KEY_GOES_HERE>|$(azar 32)|" -e 's|^UPLOAD_ENABLED = False|UPLOAD_ENABLED = True|' \
+        -e 's|^UPLOAD_FOLDER = .*|UPLOAD_FOLDER = "/usr/share/timesketch/upload"|' \
+        -e 's|^CELERY_BROKER_URL =.*|CELERY_BROKER_URL = "redis://redis:6379"|' \
+        -e 's|^CELERY_RESULT_BACKEND =.*|CELERY_RESULT_BACKEND = "redis://redis:6379"|' \
+        -e "s|postgresql://<USERNAME>:<PASSWORD>@localhost|postgresql://timesketch:$pg@postgres:5432|" \
+        etc/timesketch/timesketch.conf
+    ! grep -E '^[^#]*(<PASSWORD>|<KEY_GOES_HERE>)' etc/timesketch/timesketch.conf \
+        || die "la configuración de Timesketch ha cambiado de formato; revisa $DIR/etc/timesketch/timesketch.conf"
+    pon POSTGRES_PASSWORD "$pg"
     pon NGINX_HTTP_PORT 127.0.0.1:8445
     pon NGINX_HTTPS_PORT 127.0.0.1:8447
     pon OPENSEARCH_MEM_USE_GB 2
-    acceso admin "$(clave)"; chmod 600 .cti-acceso
+    (umask 077; acceso admin "$(clave)")
+}
+actualiza_timesketch() {
+    git -C "$DIR/origen" pull -q --ff-only
+    cd "$DIR"
+    cp origen/docker/release/docker-compose.yml .
+    pon TIMESKETCH_VERSION "$(sed -n 's/^TIMESKETCH_VERSION=//p' origen/docker/release/config.env)"
 }
 primera_timesketch() { compose exec -T timesketch-web tsctl create-user "$USUARIO" --password "$PASS"; }
 
@@ -324,6 +345,7 @@ case "$ORDEN" in
     update)
         exige_preparada
         if [ -d "$DIR/.git" ]; then git -C "$DIR" pull -q --ff-only || die "no se puede actualizar $DIR con git pull"; fi
+        if declare -F "actualiza_$NAME" >/dev/null; then ("actualiza_$NAME"); fi
         case "$NAME" in spiderfoot|navigator) podman build -q -t "localhost/cti-$NAME" "$DIR" >/dev/null ;; *) compose pull ;; esac
         arranca ;;
     remove) borra ;;
