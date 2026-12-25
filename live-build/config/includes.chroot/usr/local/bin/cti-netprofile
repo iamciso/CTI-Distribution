@@ -17,8 +17,9 @@
 #                              Imprime las reglas nftables sin aplicarlas (auditoría y tests).
 #                              Acepta --tor-uid UID si no existe el usuario _tor-ctidistro.
 #
-# Los contenedores Docker siguen el mismo perfil: en vpn solo salen por el túnel y en tor no salen a
-# Internet (sus conexiones no pasan por Tor). Las plataformas locales siguen accesibles en 127.0.0.1.
+# Los contenedores de Podman sin root (cti-stack) son procesos del usuario y siguen el mismo perfil: en vpn
+# salen por el túnel y en tor, por Tor. Si se instala Docker, sus contenedores salen en vpn por el túnel y
+# en tor no salen. Las plataformas locales siguen accesibles en 127.0.0.1.
 #
 # El perfil no sobrevive al reinicio: el sistema arranca siempre en "direct".
 # Comprueba el resultado real con cti-netcheck.
@@ -210,6 +211,8 @@ table $KS_TABLE {
     chain output {
         type filter hook output priority 10; policy drop;
         oif "lo" accept
+        # Lo redirigido a Tor ya lleva destino 127.0.0.1, pero aquí "oif" sigue siendo la interfaz original.
+        ip daddr 127.0.0.0/8 accept comment "redirigido a Tor"
         meta skuid $TOR_UID accept comment "instancia de Tor $TOR_INSTANCE"
         udp sport 68 udp dport 67 accept comment "DHCP"
         icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept comment "descubrimiento de vecinos"
@@ -360,7 +363,7 @@ profile_tor() {
     save_profile tor
     wait_tor
     echo "Perfil tor activo: todo el TCP y el DNS salen por Tor; UDP, ICMP e IPv6 están bloqueados."
-    echo "Los contenedores Docker no tienen salida a Internet en este perfil (no pasarían por Tor)."
+    echo "Los contenedores (cti-stack, podman) también salen por Tor; los de Docker o Podman con sudo no salen."
     echo "Tor Browser lanzaría un segundo Tor dentro de Tor: en este perfil usa Firefox, o Tor Browser con"
     echo "TOR_SKIP_LAUNCH=1 TOR_SOCKS_PORT=9052. Comprueba con: cti-netcheck  (debe decir 'Tor: SI')"
 }
