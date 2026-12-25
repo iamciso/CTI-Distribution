@@ -26,7 +26,7 @@
         "installation_mode": "normal_installed",
         "install_url": "https://addons.mozilla.org/firefox/downloads/latest/wayback-machine_new/latest.xpi"
       },
-      "user-agent-switcher@ninetailed.ninja": {
+      "{a6c4a591-f1b2-4f03-b3ff-767e5bedf4e7}": {
         "installation_mode": "normal_installed",
         "install_url": "https://addons.mozilla.org/firefox/downloads/latest/user-agent-string-switcher/latest.xpi"
       }
