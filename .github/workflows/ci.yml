@@ -104,6 +104,23 @@ jobs:
         env:
           CTI_TEST_PYTHON: /tmp/v/bin/python
 
+  check-evidence:
+    name: Captura web con Chromium real y su sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Ubuntu y Docker impiden crear user namespaces; Debian 13 los permite, y el sandbox de Chromium los usa.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Prueba en Debian trixie como usuario normal
+        run: |
+          docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+            -v "$PWD:/repo:ro" debian:trixie sh -ec '
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends chromium wget python3 >/dev/null
+              useradd -m analyst
+              runuser -u analyst -- /repo/tests/check-evidence.sh'
+
   check-dirty:
     name: Prueba de cti-dirty (sin Firejail)
     runs-on: ubuntu-latest

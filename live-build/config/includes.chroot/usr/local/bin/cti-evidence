@@ -76,24 +76,54 @@ register() {
     echo "Manifiesto: $manifest"
 }
 
+# browse FICHERO OPCIONES... URL: lanza Chromium para crear FICHERO. La página puede ser hostil: Chromium conserva
+# su sandbox y, si no puede usarla, no se captura (nunca --no-sandbox). Perfil nuevo en cada lanzamiento.
+browse() {
+    want=$1; shift
+    rm -rf "$tmp/perfil"
+    if TMPDIR="$tmp" chromium --headless=new --disable-gpu --hide-scrollbars --no-first-run --user-data-dir="$tmp/perfil" \
+        --user-agent="$ua" "$@" >/dev/null 2>"$tmp/log" && [ -s "$want" ]; then return 0; fi
+    rm -f "$want"
+    if grep -qE 'No usable sandbox|Failed to move to new namespace|Running as root without' "$tmp/log"; then
+        sandbox=no
+    else
+        tail -n 3 "$tmp/log" | sed 's/^/    chromium: /' >&2
+    fi
+    return 1
+}
+
 capture_url() {
-    url=$1; note=${2:-}
+    url=$1; note=${2:-}; missing=""; sandbox=si
     host=$(printf '%s' "$url" | sed -E 's#^[a-z]+://##; s#[/?].*##; s#[^A-Za-z0-9.-]#_#g')
     out="$dir/${case:+capturas/}$(date -u +%Y%m%d-%H%M%S)-$host"
     mkdir -p "$out"
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    trap 'exit 130' INT; trap 'exit 143' TERM HUP
+    # Mismo User-Agent en Chromium y wget: el que enviaría este Chromium con ventana (ver docs/opsec.md).
+    ver=$(chromium --version 2>/dev/null | sed -n 's/^Chromium \([0-9][0-9]*\)\..*/\1/p' || true)
+    ua="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${ver:-156}.0.0.0 Safari/537.36"
     echo "Capturando $url en $out"
     printf '%s\n' "$url" > "$out/url.txt"
     if command -v chromium >/dev/null 2>&1; then
-        chromium --headless=new --no-sandbox --disable-gpu --hide-scrollbars --window-size=1440,2400 \
-            --screenshot="$out/page.png" "$url" >/dev/null 2>&1 || echo "  (captura PNG fallida)" >&2
-        chromium --headless=new --no-sandbox --disable-gpu --print-to-pdf="$out/page.pdf" \
-            --no-pdf-header-footer "$url" >/dev/null 2>&1 || echo "  (PDF fallido)" >&2
+        browse "$out/page.png" --window-size=1440,2400 --screenshot="$out/page.png" "$url" || missing="$missing PNG"
+        browse "$out/page.pdf" --print-to-pdf="$out/page.pdf" --no-pdf-header-footer "$url" || missing="$missing PDF"
+    else
+        missing=" PNG PDF"; echo "  (chromium no está instalado)" >&2
     fi
-    wget -q --timeout=30 --tries=2 --warc-file="$out/page" -O "$out/page.html" "$url" \
-        || echo "  (descarga HTML/WARC fallida)" >&2
+    # --no-hsts: si no, wget apunta en ~/.wget-hsts los sitios visitados.
+    wget -q --timeout=30 --tries=2 --no-hsts -U "$ua" --warc-file="$out/page" -O "$out/page.html" "$url" \
+        || missing="$missing HTML/WARC"
     for f in "$out"/url.txt "$out"/page.png "$out"/page.pdf "$out"/page.html "$out"/page.warc.gz; do
         [ ! -f "$f" ] || register "$f" "$note" "$url"
     done
+    [ -z "$missing" ] || echo "AVISO: captura incompleta, ha fallado:$missing" >&2
+    [ "$sandbox" = si ] || cat >&2 <<'AVISO'
+AVISO: Chromium no puede aislar la página en este equipo y no se ha abierto sin aislamiento. Causas habituales:
+  - se ejecuta como root: usa tu usuario normal;
+  - los user namespaces están restringidos (sysctl user.max_user_namespaces, kernel.unprivileged_userns_clone):
+    permítelos o instala el paquete chromium-sandbox.
+AVISO
 }
 
 verify() {

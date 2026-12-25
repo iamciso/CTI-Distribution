@@ -1,4 +1,4 @@
-.PHONY: build clean check check-netprofile check-docker-firewall check-podman check-dns-encrypted check-timesync check-boot-silence check-persona check-case check-dirty lint
+.PHONY: build clean check check-netprofile check-docker-firewall check-podman check-dns-encrypted check-timesync check-boot-silence check-persona check-case check-evidence check-dirty lint
 
 build:
 	cd live-build && sudo lb build   # auto/build guarda build.log y devuelve el código de lb build
@@ -32,6 +32,9 @@ check-persona:
 
 check-case:
 	tests/check-case.sh
+
+check-evidence:
+	tests/check-evidence.sh
 
 check-dirty:
 	tests/check-dirty.sh

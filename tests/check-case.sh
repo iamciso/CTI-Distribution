@@ -14,10 +14,14 @@ unset CTI_CASES_DIR CTI_EVIDENCE_DIR CTI_NO_OTS
 mkdir -p "$HOME" "$work/bin" "$work/fuera"
 cat > "$work/bin/chromium" <<'STUB'
 #!/bin/sh
+[ "$1" != --version ] || { echo "Chromium 99.0.1.2 built on Debian"; exit 0; }
+for a in "$@"; do printf '%s\n' "$a"; done >> "$HOME/args-chromium"
+[ ! -e "$HOME/sin-sandbox" ] || { echo "[1:1:ERROR:zygote_host_impl_linux.cc] No usable sandbox! ..." >&2; exit 1; }
 for a in "$@"; do case "$a" in --screenshot=*|--print-to-pdf=*) echo "imagen $a" > "${a#*=}" ;; esac; done
 STUB
 cat > "$work/bin/wget" <<'STUB'
 #!/bin/sh
+for a in "$@"; do printf '%s\n' "$a"; done >> "$HOME/args-wget"
 while [ $# -gt 1 ]; do
     case "$1" in --warc-file=*) echo warc > "${1#*=}.warc.gz" ;; -O) shift; echo '<html>' > "$1" ;; esac
     shift
@@ -64,6 +68,10 @@ expect_ok "otra con el mismo nombre" cti-evidence "$work/fuera/b/nota, \"rara\".
 [ "$(cat "$C/evidencias/nota, \"rara\".txt")" = uno ] && [ "$(find "$C/evidencias" -name '*.txt' | wc -l)" = 2 ] && ok "no pisa la anterior" || ko "no pisa la anterior"
 expect_ok "captura web" cti-evidence url 'https://ejemplo.es/p?a=1' "Perfil público"
 [ "$(find "$C/capturas" -name 'page.*' ! -name '*.ots' | wc -l)" = 4 ] && ok "captura dentro del caso" || ko "captura dentro del caso"
+! grep -q -- '--no-sandbox' "$HOME/args-chromium" && ok "Chromium conserva su sandbox" || ko "Chromium conserva su sandbox"
+[ "$(grep -c '^--user-data-dir=/' "$HOME/args-chromium")" = 2 ] && ok "perfil propio en cada lanzamiento" || ko "perfil propio en cada lanzamiento"
+grep '^--user-data-dir=' "$HOME/args-chromium" | cut -d= -f2- | while read -r p; do [ ! -e "$(dirname "$p")" ] || exit 1; done && ok "perfil borrado al terminar" || ko "perfil borrado al terminar"
+[ "$(sed -n 's/^--user-agent=//p' "$HOME/args-chromium" | sort -u)" = "$(grep '^Mozilla/' "$HOME/args-wget")" ] && grep -q 'Chrome/99\.0\.0\.0 ' "$HOME/args-wget" && ok "mismo User-Agent en Chromium y wget" || ko "mismo User-Agent en Chromium y wget"
 [ "$(wc -l < "$HOME/Evidence/manifest.csv")" = 2 ] && ok "el manifiesto general no cambia" || ko "el manifiesto general no cambia"
 ! grep -q "$work" "$C/manifiesto.csv" && ok "manifiesto sin rutas del equipo" || ko "manifiesto sin rutas del equipo"
 expect_ok "cti-evidence verify en el caso" cti-evidence verify "$C/evidencias/nota, \"rara\".txt"
@@ -145,5 +153,12 @@ says "marca el activo" '^\* caso-2'
 expect_ok "use --none" cti-case use --none
 expect_ok "vuelve a ~/Evidence" cti-evidence "$work/copia"
 [ "$(wc -l < "$HOME/Evidence/manifest.csv")" = 3 ] && ok "manifiesto general otra vez" || ko "manifiesto general otra vez"
+
+# Sin sandbox no se abre la página: se avisa y se guarda lo demás
+touch "$HOME/sin-sandbox"
+expect_ok "captura sin sandbox disponible" env CTI_EVIDENCE_DIR="$work/fuera/ev" cti-evidence url https://ejemplo.es/
+says "avisa de lo que falta" '^AVISO: captura incompleta, ha fallado: PNG PDF$'
+says "explica que no hay aislamiento" 'no se ha abierto sin aislamiento'
+[ -z "$(find "$work/fuera/ev" -name 'page.p*')" ] && [ -n "$(find "$work/fuera/ev" -name page.warc.gz)" ] && ! grep -q -- '--no-sandbox' "$HOME/args-chromium" && ok "no recurre a --no-sandbox" || ko "no recurre a --no-sandbox"
 
 echo; [ $fails -eq 0 ] && echo "cti-case: todo correcto" || { echo "cti-case: $fails fallos"; exit 1; }

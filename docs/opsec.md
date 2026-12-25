@@ -31,6 +31,7 @@ riesgos que la distribución debe reducir:
 | 2 | `cti-persona`: cada identidad ficticia con su perfil de Firefox endurecido, su red obligatoria, su bóveda KeePassXC y un diario de uso con la IP de salida | `usr/local/bin/cti-persona` |
 | 2 | Multi-Account Containers para separaciones ligeras; Tor Browser para la máxima separación | Firefox / torbrowser-launcher |
 | 4 | Zona sucia `cti-dirty`: los ficheros recolectados se abren (o se analizan) como copia en un entorno Firejail desechable sin red, sin el home real, sin medios extraíbles ni capacidades | `usr/local/bin/cti-dirty`, `etc/firejail/cti-dirty.profile` |
+| 1, 2, 4 | `cti-evidence url` abre las páginas con la sandbox de Chromium, un perfil desechable y un User-Agent de navegador común | `usr/local/bin/cti-evidence` |
 | 4 | Medios extraíbles montados con `noexec,nosuid,nodev` | `etc/udisks2/mount_options.conf` |
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
 | 6 | `cti-case`: manifiesto por caso, comprobación de hashes y entrega sellada que el destinatario puede verificar | `usr/local/bin/cti-case` |
@@ -133,6 +134,39 @@ cualquier perfil. Se cambian en `about:config`. Lo que más se nota:
 - WebRTC está desactivado: las videollamadas no funcionan hasta activar `media.peerconnection.enabled`.
 - El DNS va por Quad9 sin filtrado, para poder abrir dominios maliciosos.
 - Al abrirlo por primera vez descarga las extensiones de `addons.mozilla.org`: elige antes el perfil de red.
+
+## Captura de páginas (`cti-evidence url`)
+
+La página capturada puede ser maliciosa y su dueño puede leer los registros del servidor.
+
+- **Aislamiento.** Chromium se ejecuta con su sandbox, que en Debian 13 usa los *user namespaces* del kernel. Ni
+  Debian ni `etc/sysctl.d/90-ctidistro.conf` los restringen (Podman sin root también los necesita), así que no
+  hace falta el paquete `chromium-sandbox`, que añadiría un binario setuid root. Si los desactivas, instálalo.
+- **Si no hay sandbox, no hay captura.** `cti-evidence` avisa y guarda solo lo que descarga wget (HTML y WARC),
+  que no ejecuta nada. Nunca recurre a `--no-sandbox`. Ocurre, por ejemplo, si se ejecuta como root.
+- **Sin rastro entre capturas.** El PNG y el PDF usan cada uno un perfil temporal nuevo, que se borra al terminar:
+  ni cookies ni almacenamiento pasan de una captura a otra, ni se mezclan con tu perfil de Chromium. wget no
+  apunta los sitios visitados en `~/.wget-hsts`.
+- **User-Agent.** Sin tocar nada, Chromium anunciaría `HeadlessChrome` y wget `Wget/...`. Los dos envían el de
+  Chrome en Linux con la versión del Chromium instalado:
+  `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36`.
+  No se hace pasar por Windows, más común, porque JavaScript y las cabeceras `Sec-CH-UA` seguirían diciendo Linux:
+  la contradicción llama más la atención que el sistema. El WARC conserva el que se envió.
+
+Lo que sigue siendo visible para el sitio:
+
+- Tres visitas seguidas y sin cookies desde la misma IP (PNG, PDF y wget). La IP depende de `cti-netprofile`.
+- wget no ejecuta JavaScript, no pide imágenes y no envía las mismas cabeceras ni el mismo saludo TLS que Chromium.
+  Basta para que no destaque en un registro de accesos, no para superar un sistema antibots.
+- Un script puede detectar el modo headless (por ejemplo, por el tamaño de pantalla de 800x600) y ver la zona
+  horaria del equipo. Si eso importa, abre la página con la identidad de `cti-persona` y registra la captura manual.
+
+Además, cada lanzamiento de Chromium contacta con servicios de Google (`update.googleapis.com`,
+`accounts.google.com`, `edgedl.me.gvt1.com`...) para buscar componentes. El sitio capturado no lo ve y ese tráfico
+sigue el perfil de red activo, pero sí lo ve quien observe la red en `direct`. Las opciones de Chromium que se
+han probado no lo eliminan.
+
+`tests/check-evidence.sh` comprueba el aislamiento, los perfiles y el User-Agent con Chromium real en cada push.
 
 ## Identidades ficticias (`cti-persona`)
 

@@ -135,6 +135,8 @@ seguido de `sudo dconf update`.
 
    Los ficheros de fuera del caso se copian a `evidencias/` y el original no se toca. El registro es
    `manifiesto.csv`. Sin caso activo, todo se acumula en `~/Evidence/manifest.csv`.
+   Ejecútalo con tu usuario, no con `sudo`: como root Chromium no puede aislar la página y no hay PNG ni PDF.
+   Qué ve el sitio capturado: [opsec.md](opsec.md#captura-de-páginas-cti-evidence-url).
 6. Limpia los metadatos de lo que vayas a publicar (`mat2 fichero`), siempre sobre una copia: modificar una
    evidencia registrada invalida su hash.
 7. Rellena el informe del caso (escala Admiralty para las fuentes, niveles de confianza, etiqueta TLP) y
