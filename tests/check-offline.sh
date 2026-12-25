@@ -30,6 +30,7 @@ if [ "${1:-}" != --sin-red ]; then
     cp "$INC/etc/firefox/policies/policies.json" /etc/firefox/policies/
     sh "$INC/opt/cti/firefox/build-prefs.sh" /etc/firefox-esr/ctidistro.js
     export WORK="$work" HOME="$work/home" CTI_DATA_DIR="$work/home/cti-data"
+    # shellcheck disable=SC2016  # $0 lo expande el sh interior
     unshare -n sh -c 'ip link set lo up && exec "$0" --sin-red' "$PWD/tests/check-offline.sh" || fails=1
     if command -v desktop-file-validate >/dev/null; then
         sed "s#Path(\"/opt/cti/menu#Path(\"$INC/opt/cti/menu#; s#Path(\"/\(usr\|etc\)#Path(\"$work/menu/\1#g" \
