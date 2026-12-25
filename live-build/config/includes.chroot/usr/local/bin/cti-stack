@@ -209,16 +209,32 @@ YML
     acceso admin "$pass"
 }
 
+# Adapta a Podman la configuración ya resuelta de cada proyecto, en una copia (.cti-compose.json):
+#  - start_interval: no lo admite; solo acorta los sondeos del arranque.
+#  - healthcheck en forma de lista: su API une los argumentos con espacios y rompe "python3 -c 'a b'".
+#  - tmpfs con uid/gid: no los admite; se deja escribir a todos, como en /tmp.
+adapta() {
+    python3 -c '
+import json, re, shlex, sys
+c = json.load(sys.stdin)
+for s in c["services"].values():
+    h = s.get("healthcheck") or {}
+    h.pop("start_interval", None)
+    t = h.get("test")
+    if isinstance(t, list) and t[0] == "CMD" and any(re.search(r"\s", a) for a in t):
+        h["test"] = ["CMD-SHELL", shlex.join(t[1:])]
+    if isinstance(s.get("tmpfs"), list):
+        s["tmpfs"] = [re.sub(r":.*", ":mode=1777", m) if re.search(r"[:,][ug]id=", m) else m for m in s["tmpfs"]]
+json.dump(c, sys.stdout, indent=1)'
+}
+# Sin los avisos de variables opcionales vacías (MISP tiene decenas).
+podman_compose() { podman compose -p "cti-$NAME" "$@" 2> >(grep -v 'variable is not set. Defaulting' >&2); }
 compose() {
     (
-        cd "$DIR"
-        f=compose.yaml; [ -f "$f" ] || f=docker-compose.yml
-        # start_interval solo acorta los sondeos del arranque, pero Podman lo rechaza: se quita en una copia.
-        sed '/^ *start_interval:/d' "$f" > .cti-compose.yml
-        set -- -f .cti-compose.yml "$@"
-        [ ! -f docker-compose.override.yml ] || set -- -f .cti-compose.yml -f docker-compose.override.yml "${@:3}"
-        # Sin los avisos de variables opcionales vacías (MISP tiene decenas).
-        podman compose -p "cti-$NAME" "$@" 2> >(grep -v 'variable is not set. Defaulting' >&2)
+        cd "$DIR"; umask 077
+        podman_compose config --format json | adapta > .cti-compose.tmp
+        mv .cti-compose.tmp .cti-compose.json
+        podman_compose -f .cti-compose.json "$@"
     )
 }
 preparada() { [ -f "$DIR/.cti-lista" ]; }
