@@ -76,6 +76,13 @@ rm "$C/evidencias/suelta.txt"
 expect_ok "cti-report new en el caso" cti-report new playbook-incidente
 [ -n "$(find "$C/informe" -name '*playbook-incidente.md')" ] && ok "documento en informe/" || ko "documento en informe/"
 
+if command -v pandoc >/dev/null 2>&1; then
+    # Sin LaTeX: basta con ver qué cabecera recibiría el PDF.
+    pandoc --defaults "$CTI_TEMPLATES/pandoc/defaults.yaml" -t latex "$C/informe/informe-inteligencia.md" > "$work/out" 2>&1 || true
+    says "PDF: TLP en la cabecera" 'fancyhead\[R\].*TLP:AMBER+STRICT'
+    says "PDF: título en la cabecera" 'fancyhead\[L\].*Ñandú'
+fi
+
 # STIX
 python3 - "$C/informe/informe-inteligencia.md" <<'EDIT'
 import re, sys
@@ -131,7 +138,8 @@ expect_ok "reopen" cti-case reopen caso-1
 touch "$HOME/sin-red"
 expect_ok "close sin red y con notas" cti-case close --con-notas
 says "avisa de que no hay sello" 'sin sello de tiempo externo'
-[ "$(find "$HOME/Casos/entregas" -name '*.zip' | wc -l)" = 2 ] && [ ! -e "$C/SHA256SUMS.ots" ] && ok "conserva la entrega anterior, sin sello viejo" || ko "conserva la entrega anterior, sin sello viejo"
+cti-case reopen caso-1 >/dev/null; CTI_NO_OTS=1 cti-case close >/dev/null
+[ "$(find "$HOME/Casos/entregas" -name '*.zip' | wc -l)" = 3 ] && [ ! -e "$C/SHA256SUMS.ots" ] && ok "conserva las entregas anteriores, sin sello viejo" || ko "conserva las entregas anteriores, sin sello viejo"
 cti-case new caso-2 >/dev/null; expect_ok "list" cti-case list
 says "marca el activo" '^\* caso-2'
 expect_ok "use --none" cti-case use --none

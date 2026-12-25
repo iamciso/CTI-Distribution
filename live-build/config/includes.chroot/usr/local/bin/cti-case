@@ -418,7 +418,11 @@ def cmd_close(args):
     sealed = ots_stamp(sums)
     extra = [Path(SUMS)] + ([Path(f"{SUMS}.ots")] if sealed else [])
     DELIVERIES.mkdir(mode=0o700, exist_ok=True)
-    dest = DELIVERIES / f"{folder.name}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.zip"
+    stem = f"{folder.name}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+    dest, n = DELIVERIES / f"{stem}.zip", 1
+    while dest.exists():  # nunca se pisa una entrega anterior
+        n += 1
+        dest = DELIVERIES / f"{stem}-{n}.zip"
     partial = dest.with_suffix(".parcial")
     with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
         for rel in files + extra:

@@ -13,9 +13,9 @@ variables:
   colorlinks: true
   linkcolor: NavyBlue
   urlcolor: NavyBlue
-  header-includes:
-    - \usepackage{fancyhdr}
-    - \pagestyle{fancy}
-    - \fancyhead[L]{\small\textbf{$title$}}
-    - \fancyhead[R]{\small $tlp$}
-    - \fancyfoot[C]{\small Página \thepage}
+  # Sin alternativas contextuales: con ellas, al copiar del PDF se pierden guiones y paréntesis (y con ellos
+  # dominios como mi-banco.es).
+  mainfontoptions: RawFeature=-calt
+  sansfontoptions: RawFeature=-calt
+filters:
+  - ${.}/cabecera.lua
