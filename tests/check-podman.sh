@@ -65,7 +65,8 @@ DOCKER
     done
     echo "Controladores de cgroup del usuario: $(cat "$work/listo/ok")"
     [ -n "${STACK:-}" ] || { docker exec "$CT" sh /prueba.sh --dentro; exit; }
-    user() { docker exec "$CT" systemd-run -q --user -M analista@ --pipe --wait --collect -p KillMode=process "$@"; }
+    user() { docker exec "$CT" systemd-run -q --user -M analista@ --pipe --wait --collect -p KillMode=process \
+        -E CTI_STACK_WAIT=420 "$@"; }
     i=0
     until user true 2>/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 1; done
     if ! user cti-stack up "$STACK"; then

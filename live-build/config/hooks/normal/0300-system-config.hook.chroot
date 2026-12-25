@@ -11,7 +11,7 @@ systemctl disable tor || true
 # Las unidades de sistema (contenedores como root) se quedan apagadas.
 systemctl --global enable podman.socket
 for u in podman.socket podman.service podman-auto-update.timer podman-auto-update.service podman-restart.service \
-    podman-clean-transient.service netavark-dhcp-proxy.socket netavark-firewalld-reload.service; do
+    podman-clean-transient.service netavark-dhcp-proxy.socket netavark-dhcp-proxy.service netavark-firewalld-reload.service; do
     systemctl disable "$u" 2>/dev/null || true
 done
 systemctl disable clamav-freshclam || true
