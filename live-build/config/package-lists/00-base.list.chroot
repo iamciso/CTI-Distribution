@@ -50,5 +50,16 @@ libcap2-bin
 pipx
 golang-go
 build-essential
-docker.io
+
+# Contenedores sin demonio ni privilegios (Podman); "docker" y "docker compose" funcionan igual
+podman
+podman-docker
 docker-compose
+crun
+netavark
+aardvark-dns
+passt
+uidmap
+fuse-overlayfs
+catatonit
+dbus-user-session

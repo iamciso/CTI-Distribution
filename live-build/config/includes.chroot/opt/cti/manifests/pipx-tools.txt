@@ -32,7 +32,7 @@ auto-archiver==0.12.0
 zoomeye==3.0.0
 greynoise==3.1.0
 # SpiderFoot: el paquete "spiderfoot" de PyPI es un placeholder y el proyecto no es instalable
-# con pip en Python 3.13 (requisitos de 2023). Se despliega con Docker: /opt/cti/stacks.
+# con pip en Python 3.13 (requisitos de 2023). Se despliega en un contenedor: cti-stack up spiderfoot.
 # pdfid: el paquete PyPI no declara ejecutable (pipx lo rechaza); va en python-libs.txt y se
 # expone con /usr/local/bin/pdfid.
 # Gobernanza, cumplimiento, evidencias y análisis

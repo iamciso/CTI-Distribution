@@ -52,6 +52,14 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq nftables conntrack busybox-static
       - run: sudo tests/check-docker-firewall.sh
 
+  check-podman:
+    name: Podman sin root con el cortafuegos y el kill switch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo tests/check-podman.sh
+
   check-dns-encrypted:
     name: DNS cifrado sin fugas (systemd y NetworkManager reales)
     runs-on: ubuntu-latest

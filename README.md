@@ -16,7 +16,7 @@ gestión de evidencias y la seguridad operacional (OPSEC) del analista**.
 4. **Reproducible.** La ISO se genera desde este repositorio con `live-build` en CI. Nada se
    configura a mano sobre una imagen.
 5. **Estable y mantenible.** Base Debian *stable*; las herramientas que cambian rápido se
-   instalan aisladas (pipx / Go / Docker) para no romper el sistema base.
+   instalan aisladas (pipx / Go / contenedores) para no romper el sistema base.
 
 ## Decisiones principales
 
@@ -27,7 +27,7 @@ gestión de evidencias y la seguridad operacional (OPSEC) del analista**.
 | Escritorio | GNOME (Wayland) con dock inferior, Arc Menu y tema oscuro | Aspecto limpio y profesional; menú de herramientas por categorías al estilo Kali |
 | Herramientas Python | `pipx` (entornos aislados en `/opt/pipx`) | Evita conflictos con el Python del sistema |
 | Herramientas Go | compiladas en build, binarios en `/usr/local/bin` | No existen en Debian, se fijan versiones |
-| Plataformas pesadas (OpenCTI, MISP, ATT&CK Navigator) | Docker Compose bajo `/opt/cti/stacks` | No pueden empaquetarse razonablemente; se levantan bajo demanda |
+| Plataformas pesadas (OpenCTI, MISP, ATT&CK Navigator) | `cti-stack`: contenedores con Podman sin root | No pueden empaquetarse razonablemente; se levantan bajo demanda |
 | Persistencia | Modo amnésico por defecto, persistencia LUKS opcional en USB, instalador disponible | Cubre investigación sensible y uso como estación de trabajo |
 
 Documentación de diseño en [`docs/`](docs/):
@@ -35,6 +35,7 @@ Documentación de diseño en [`docs/`](docs/):
 - [`docs/arquitectura.md`](docs/arquitectura.md): capas, perfiles y flujo de construcción.
 - [`docs/catalogo-herramientas.md`](docs/catalogo-herramientas.md): herramientas por categoría, origen y licencia.
 - [`docs/opsec.md`](docs/opsec.md): modelo de amenazas del analista y controles.
+- [`docs/plataformas.md`](docs/plataformas.md): OpenCTI, MISP, DFIR-IRIS y demás con `cti-stack`.
 - [`docs/roadmap.md`](docs/roadmap.md): fases del proyecto.
 
 ## Estructura del repositorio
@@ -49,7 +50,6 @@ Documentación de diseño en [`docs/`](docs/):
 │       ├── hooks/normal/     Scripts ejecutados dentro del chroot durante el build
 │       │                     (pipx, venv, Go, servicios, menú de herramientas y escritorio)
 │       └── includes.chroot/  Ficheros copiados tal cual al sistema (configs, scripts, manifiestos)
-├── tools/stacks/             Despliegue de plataformas CTI vía Docker Compose
 ├── tests/                    Comprobación de paquetes y smoke tests
 └── .github/workflows/        CI: validación en cada push, build de ISO bajo demanda
 ```

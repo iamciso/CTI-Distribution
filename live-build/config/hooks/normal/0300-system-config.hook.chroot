@@ -7,8 +7,13 @@ systemctl enable nftables
 
 # Servicios que NO deben arrancar solos: el analista decide cuándo usarlos.
 systemctl disable tor || true
-systemctl disable docker || true
-systemctl disable containerd || true
+# Contenedores: Podman sin root, con un socket por usuario que solo arranca al usarlo ("docker compose").
+# Las unidades de sistema (contenedores como root) se quedan apagadas.
+systemctl --global enable podman.socket
+for u in podman.socket podman.service podman-auto-update.timer podman-auto-update.service podman-restart.service \
+    podman-clean-transient.service netavark-dhcp-proxy.socket netavark-firewalld-reload.service; do
+    systemctl disable "$u" 2>/dev/null || true
+done
 systemctl disable clamav-freshclam || true
 # dnscrypt-proxy trae tres unidades: si queda activada la de resolvconf, arrastra el socket en cada
 # arranque. El DNS cifrado de la distribución es cti-dnscrypt.service, que gestiona cti-netprofile.
@@ -37,7 +42,7 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 # Grupos del usuario en vivo (live-config lo crea en el arranque).
 mkdir -p /etc/live/config.conf.d
 cat > /etc/live/config.conf.d/10-ctidistro.conf <<'CONF'
-LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev sudo docker wireshark"
+LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev sudo wireshark"
 LIVE_USER_FULLNAME="Analista CTI"
 CONF
 
@@ -48,9 +53,7 @@ dpkg-reconfigure -f noninteractive wireshark-common || true
 # Scripts propios ejecutables
 chmod 0755 /usr/local/bin/cti-* /usr/local/bin/pdfid 2>/dev/null || true
 
-# Directorio de stacks accesible
-mkdir -p /opt/cti/stacks
-chmod 0755 /opt/cti /opt/cti/stacks
+chmod 0755 /opt/cti
 
 # Instancia de Tor dedicada al perfil de red "tor" de cti-netprofile (TransPort 9040, DNSPort 5353),
 # separada del servicio tor estándar y apagada por defecto. tor-instance-create crea el usuario

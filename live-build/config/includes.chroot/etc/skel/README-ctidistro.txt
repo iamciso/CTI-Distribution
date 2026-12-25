@@ -19,8 +19,10 @@ Durante la investigacion:
   cti-evidence <fichero> "nota"   Hashea y registra el fichero en ~/Evidence/manifest.csv
   Firefox incluye Multi-Account Containers para separaciones ligeras.
 
-Plataformas (requieren Docker: sudo systemctl start docker):
-  /opt/cti/stacks/           OpenCTI, MISP, ATT&CK Navigator y SpiderFoot via Docker.
+Plataformas (en contenedores, con tu usuario y sin sudo):
+  cti-stack list             OpenCTI, MISP, DFIR-IRIS, Timesketch, SpiderFoot, Navigator...
+  cti-stack up misp          La prepara, la arranca y muestra direccion y contrasena.
+  cti-stack down misp        La para sin perder los datos.
 
 Comprobar la imagen:
   cti-smoke-test             Verifica que las herramientas clave estan instaladas.

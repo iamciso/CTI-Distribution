@@ -6,7 +6,7 @@ Se evaluaron cuatro opciones:
 
 | Opción | Ventajas | Inconvenientes | Veredicto |
 |---|---|---|---|
-| Debian stable + live-build | Reproducible, archivo enorme, persistencia LUKS e instalador integrados, precedente en Kali/Parrot/Tails | Paquetes algo antiguos (se mitiga con pipx/Go/Docker) | **Elegida** |
+| Debian stable + live-build | Reproducible, archivo enorme, persistencia LUKS e instalador integrados, precedente en Kali/Parrot/Tails | Paquetes algo antiguos (se mitiga con pipx/Go/contenedores) | **Elegida** |
 | Ubuntu + Cubic / remastering | Fácil de empezar | Proceso manual, difícil de reproducir en CI | Descartada |
 | Arch + archiso | Herramientas muy recientes | Rolling release: rompe con frecuencia, mal para uso profesional | Descartada |
 | NixOS | Reproducibilidad total | Curva de aprendizaje alta, muchas herramientas OSINT sin empaquetar | Interesante para el futuro |
@@ -15,7 +15,7 @@ Se evaluaron cuatro opciones:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ 5. Plataformas (Docker Compose, bajo demanda)               │  OpenCTI, MISP, ATT&CK Navigator
+│ 5. Plataformas (Podman sin root, bajo demanda: cti-stack)   │  OpenCTI, MISP, ATT&CK Navigator
 ├─────────────────────────────────────────────────────────────┤
 │ 4. Herramientas fuera de Debian (pipx, Go, releases GitHub) │  Maigret, subfinder, TruffleHog...
 ├─────────────────────────────────────────────────────────────┤
@@ -81,7 +81,7 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   `cti-feeds` y claves API gestionadas con `cti-keys`.
 - El smoke test vive en la imagen (`/usr/local/bin/cti-smoke-test`); `tests/smoke-test.sh` es un
   envoltorio para ejecutarlo desde el repositorio.
-- Servicios con impacto en OPSEC o recursos (Tor, Docker, freshclam, dnscrypt) instalados pero
+- Servicios con impacto en OPSEC o recursos (Tor, freshclam, dnscrypt) instalados pero
   **deshabilitados**: el analista los activa de forma consciente.
 - Perfiles de red en `/opt/cti/netprofile/` (torrc de la instancia `tor@ctidistro`) y `cti-netprofile`;
   sus reglas nftables se validan en CI con `nft -c` (`tests/check-netprofile.sh`).

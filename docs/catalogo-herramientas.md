@@ -2,7 +2,7 @@
 
 Origen: **deb** = archivo Debian trixie, **pipx** = PyPI en entorno aislado, **go** = compilado en el
 build, **release** = binario oficial descargado de GitHub Releases en el build, **venv** = librería en
-`/opt/cti/venv`, **docker** = desplegado bajo demanda. Criterio de inclusión: uso pasivo o de análisis,
+`/opt/cti/venv`, **cont.** = contenedor desplegado bajo demanda con `cti-stack`. Criterio de inclusión: uso pasivo o de análisis,
 mantenida activamente, licencia compatible con la redistribución.
 
 Los nombres de paquete se validan automáticamente en CI (`tests/check-packages.sh`). Los
@@ -33,7 +33,7 @@ no están en Debian 13 y se instalan por pipx, Go o venv.
 
 | Herramienta | Origen | Licencia | Notas |
 |---|---|---|---|
-| SpiderFoot | docker | MIT | Automatización OSINT con interfaz web. Su versión 4.0 (2022) no se instala en Python 3.13; se construye con Docker desde `/opt/cti/stacks/spiderfoot` |
+| SpiderFoot | cont. | MIT | Automatización OSINT con interfaz web. Su versión 4.0 (2022) no se instala en Python 3.13; `cti-stack` construye su imagen oficial |
 | Sherlock, Maigret | pipx | MIT | Nombres de usuario en cientos de sitios |
 | Holehe, socialscan | pipx | GPL-3 / MPL-2 | Correos registrados en servicios |
 | GHunt | pipx | AGPL-3 | Cuentas Google |
@@ -76,9 +76,9 @@ no están en Debian 13 y se instalan por pipx, Go o venv.
 | gitleaks, TruffleHog | go / release | MIT / AGPL-3 | Secretos y credenciales expuestos en repositorios y ficheros |
 | pycti, vt-py, OTXv2 | venv | Apache-2 / Apache-2 / BSD | Clientes de OpenCTI, VirusTotal y AlienVault OTX en `/opt/cti/venv` |
 | JupyterLab, pandas, matplotlib, folium, networkx, graphviz | deb | BSD | Análisis de datos, mapas y grafos |
-| OpenCTI | docker | Apache-2 | Plataforma de conocimiento CTI |
-| MISP | docker | AGPL-3 | Compartición de indicadores |
-| ATT&CK Navigator | docker | Apache-2 | Mapas de técnicas |
+| OpenCTI | cont. | Apache-2 | Plataforma de conocimiento CTI |
+| MISP | cont. | AGPL-3 | Compartición de indicadores |
+| ATT&CK Navigator | cont. | Apache-2 | Mapas de técnicas |
 
 ## OPSEC y cifrado
 
@@ -111,11 +111,11 @@ no están en Debian 13 y se instalan por pipx, Go o venv.
 | cve-bin-tool, cvss | pipx | GPL-3 / MIT | CVEs en binarios; calculadora CVSS |
 | unfurl | pipx | Apache-2 | Desmontaje de URLs sospechosas |
 | VisiData, Miller, csvkit, lnav | deb | GPL / BSD / MIT / BSD | Tablas, CSV, JSON y logs en terminal |
-| newsboat, toot, Miniflux | deb / docker | MIT / GPL / Apache-2 | Vigilancia de fuentes RSS y fediverso |
+| newsboat, toot, Miniflux | deb / cont. | MIT / GPL / Apache-2 | Vigilancia de fuentes RSS y fediverso |
 | warcio, OpenTimestamps | pipx | Apache-2 / LGPL-3 | Ficheros WARC (creados por `cti-evidence` con wget) y sellado de tiempo de evidencias |
-| CISO Assistant | docker | AGPL-3 | Plataforma GRC (ISO 27001, NIS2, DORA, ENS, CIS, NIST CSF) |
-| DFIR-IRIS, Timesketch | docker | LGPL-3 / Apache-2 | Gestión de casos y líneas de tiempo |
-| GoPhish | docker | MIT | Simulaciones de phishing para concienciación |
+| CISO Assistant | cont. | AGPL-3 | Plataforma GRC (ISO 27001, NIS2, DORA, ENS, CIS, NIST CSF) |
+| DFIR-IRIS, Timesketch | cont. | LGPL-3 / Apache-2 | Gestión de casos y líneas de tiempo |
+| GoPhish | cont. | MIT | Simulaciones de phishing para concienciación |
 | Calamares | deb | GPL-3 | Instalador gráfico con cifrado de disco |
 | Flatpak (Flathub) | deb | LGPL | Obsidian, Logseq, Signal, Element, draw.io, Zotero bajo demanda (`cti-extras`) |
 | Thunderbird | deb | MPL-2 | Correo con OpenPGP |

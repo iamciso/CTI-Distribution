@@ -73,7 +73,7 @@ herramientas por funcionalidad, al estilo de Kali:
 | 4. Análisis CTI | YARA, capa, Sigma, ATT&CK, IOCs, VirusTotal, GreyNoise, secretos en repositorios, JupyterLab |
 | 5. OPSEC y anonimato | Tor Browser, OnionShare, OpenSnitch, KeePassXC, discos cifrados, BleachBit, Firejail |
 | 6. Evidencias e informes | `cti-evidence`, `cti-report`, CherryTree, LibreOffice, Thunderbird, warcio, OpenTimestamps |
-| 7. Plataformas | OpenCTI, MISP, ATT&CK Navigator, SpiderFoot, CISO Assistant, DFIR-IRIS, Timesketch, GoPhish (Docker) |
+| 7. Plataformas | OpenCTI, MISP, ATT&CK Navigator, SpiderFoot, CISO Assistant, DFIR-IRIS, Timesketch, GoPhish y Miniflux (en contenedores) |
 | 8. Gobernanza y cumplimiento | Lynis, OpenSCAP, testssl, ssh-audit, checkdmarc, OSCAL, Trivy, Grype, Syft, instalador |
 
 Las herramientas de terminal se abren con `cti-run`: una ventana muestra la ayuda del comando y deja
@@ -165,13 +165,12 @@ seguido de `sudo dconf update`.
 - Marcos de control en OSCAL (`trestle`), catálogo NIST 800-53 y CSF 2.0 en `~/cti-data`.
 - Registro de riesgos, política de seguridad, playbook de incidentes y cuestionario de proveedores:
   `cti-report list` muestra las plantillas disponibles.
-- Plataforma GRC completa: `sudo systemctl start docker`, `sudo /opt/cti/stacks/fetch-stacks.sh` y
-  después CISO Assistant en `https://localhost:8443` (ver `/opt/cti/stacks/README.md`).
+- Plataforma GRC completa: `cti-stack up ciso-assistant` (ver `docs/plataformas.md`).
 
 ### 4.4 Gestión de incidentes y casos
 
-DFIR-IRIS (casos), Timesketch (líneas de tiempo) y MISP (compartición) se despliegan con Docker desde
-`/opt/cti/stacks`. Para el triaje de correos y ficheros sospechosos sin abrirlos: `unfurl` para URLs,
+DFIR-IRIS (casos), Timesketch (líneas de tiempo) y MISP (compartición) se arrancan con `cti-stack up
+iris`, `timesketch` o `misp` (ver `docs/plataformas.md`). Para el triaje de correos y ficheros sospechosos sin abrirlos: `unfurl` para URLs,
 `olevba` y `oleid` para Office, `pdfid` para PDF, `capa` y `yara` para binarios, todo dentro de
 `firejail` si se necesita ejecutar algo.
 
@@ -207,14 +206,13 @@ cti-extras                 # Obsidian, Logseq, Signal, Element, draw.io, Zotero 
 
 ## 7. Servicios apagados por defecto
 
-Tor, Docker, OpenSnitch, ClamAV (freshclam), dnscrypt-proxy, Avahi y USBGuard están instalados pero
+Tor, OpenSnitch, ClamAV (freshclam), dnscrypt-proxy, Avahi y USBGuard están instalados pero
 apagados; el analista los activa de forma consciente. La instancia `tor@ctidistro` la gestiona
 `cti-netprofile tor` y no debe arrancarse a mano; el DNS cifrado se activa con
 `sudo cti-netprofile direct --dns-encrypted`, no arrancando dnscrypt-proxy.
 
 ```bash
 sudo systemctl start tor                  # SOCKS 9050 para proxychains4/torsocks sin cambiar de perfil
-sudo systemctl start docker
 sudo systemctl start opensnitch           # la interfaz aparece en la siguiente sesión
 sudo freshclam && clamscan -r carpeta
 sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemctl enable --now usbguard usbguard-dbus
@@ -240,7 +238,8 @@ sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemc
 | No puedo ejecutar un programa desde un USB | Es intencionado (`noexec`): cópialo al disco y analízalo con `cti-dirty triage` antes de nada |
 | Sin red tras `cti-netprofile vpn` | Es el kill switch: el túnel no está arriba o la VPN no entrega DNS; `sudo cti-netprofile status`, reconecta la VPN y vuelve a aplicar el perfil, o `sudo cti-netprofile direct` |
 | Sin DNS tras `cti-netprofile direct --dns-encrypted` | La red bloquea los resolvedores cifrados o hay un portal cautivo: `sudo cti-netprofile direct`, inicia sesión en el portal y vuelve a activarlo |
-| Un contenedor Docker no tiene Internet | En el perfil `tor` es intencionado; en `vpn` solo sale por el túnel. Si la plataforma necesita Internet, usa `vpn` o `direct` |
-| Otro equipo de la red no ve una plataforma publicada en Docker | Es intencionado: el cortafuegos solo permite abrirlas desde el propio equipo (`127.0.0.1`) |
+| Un contenedor no tiene Internet | Sigue el perfil de red: en `vpn` solo sale por el túnel y en `tor` solo TCP y DNS por Tor. Si acabas de cambiar de perfil, `cti-stack down` y `cti-stack up` |
+| `permission denied` al publicar un puerto menor de 1024 | Los contenedores no tienen root: usa un puerto a partir de 1024 (`-p 127.0.0.1:8080:80`) |
+| Otro equipo de la red no ve una plataforma publicada | Es intencionado: el cortafuegos solo permite abrirlas desde el propio equipo (`127.0.0.1`) |
 | `cti-netprofile tor` tarda o `cti-netcheck` no dice `Tor: SI` | Tor aún se está conectando: `journalctl -u tor@ctidistro -f`; en redes que bloquean Tor hacen falta puentes (`Bridge` en `/etc/tor/instances/ctidistro/torrc`) |
 | VirtualBox muy lento en Windows | Hyper-V o WSL2 activos obligan a VirtualBox a usar su modo de compatibilidad |

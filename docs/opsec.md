@@ -24,7 +24,8 @@ riesgos que la distribución debe reducir:
 | 1, 3 | Firefox sin telemetría ni cuenta, DoH sin filtrado, protección de rastreo estricta, uBlock y los ajustes de arkenfox | `etc/firefox/policies/policies.json`, `opt/cti/firefox/` |
 | 1, 3 | DNS cifrado del sistema con un comando: `cti-netprofile direct --dns-encrypted` | `etc/dnscrypt-proxy/ctidistro.toml`, `etc/systemd/system/cti-dnscrypt.service` |
 | 3 | nftables: todo lo entrante cerrado | `etc/nftables.conf` |
-| 3 | Tor, Docker/containerd, freshclam, dnscrypt y OpenSnitch instalados pero apagados | hook `0300` |
+| 3 | Tor, freshclam, dnscrypt y OpenSnitch instalados pero apagados | hook `0300` |
+| 4 | Contenedores con Podman sin root ni demonio: el usuario no está en el grupo `docker`, que equivale a ser root | `cti-stack`, `etc/containers`, hook `0300` |
 | 1, 3 | `cti-netprofile`: perfiles de red con kill switch en nftables. `vpn` solo deja salir tráfico por el túnel y hacia su extremo; `tor` torifica de forma transparente TCP y DNS con una instancia de Tor dedicada y bloquea UDP, ICMP e IPv6 | `usr/local/bin/cti-netprofile`, `opt/cti/netprofile/torrc` |
 | 1 | `cti-netcheck` verifica perfil activo, IP pública, salida por Tor y resolvedor DNS antes de empezar | `usr/local/bin/cti-netcheck` |
 | 2 | `cti-persona`: cada identidad ficticia con su perfil de Firefox endurecido, su red obligatoria, su bóveda KeePassXC y un diario de uso con la IP de salida | `usr/local/bin/cti-persona` |
@@ -76,13 +77,17 @@ Decisiones de diseño:
   - Si los resolvedores no responden (portal cautivo, red que los bloquea) avisa y deja el sistema sin DNS
     en vez de volver al de la red sin decirlo. `sudo cti-netprofile direct` recupera el normal.
   - No cubre las herramientas que eligen su propio resolvedor (`dnsx`, `amass`, `dig @servidor`), Firefox
-    (que ya usa su propio DoH) ni los contenedores Docker, que pueden seguir consultando en claro.
+    (que ya usa su propio DoH) ni los contenedores con root (Docker, `sudo podman`). Los de `cti-stack` sí lo
+    usan si se arrancan después de activarlo.
   - Los nombres de la red local (`router.lan`, `*.local`) no se resuelven ni se envían fuera.
-- **Contenedores Docker.** Su tráfico no pasa por la cadena de salida sino por la de reenvío, así que el
-  perfil filtra las dos. En `direct` salen a Internet; en `vpn` solo por el túnel, y si cae no sale nada; en
-  `tor` no salen, porque sus conexiones no pasarían por Tor. En todos los perfiles los contenedores se
-  hablan entre sí y las plataformas se abren en `127.0.0.1:PUERTO`, pero la red local no llega a ellas
-  aunque se publiquen con `-p PUERTO:PUERTO`. Lo comprueba `tests/check-docker-firewall.sh` en cada push.
+- **Contenedores.** Podman sin root saca su tráfico como un programa más del usuario, así que sigue el
+  perfil: en `vpn` va por el túnel, y si cae no sale nada; en `tor`, su TCP y su DNS van por Tor. En todos los
+  perfiles los contenedores se hablan entre sí y las plataformas se abren en `127.0.0.1:PUERTO`, pero la red
+  local no llega a ellas aunque se publiquen con `-p PUERTO:PUERTO`. Lo comprueba `tests/check-podman.sh`.
+  - Un contenedor sin root que escapase tendría los permisos de tu usuario, no los del sistema. Sigue siendo
+    tu usuario: las plataformas no son un sitio para ejecutar muestras (para eso, `cti-dirty`).
+  - Si instalas Docker, o usas Podman con `sudo`, ese tráfico pasa por la cadena de reenvío: en `vpn` sale por
+    el túnel y en `tor` no sale (`tests/check-docker-firewall.sh`).
 - **Recarga del cortafuegos.** `systemctl reload nftables` conserva el kill switch y las reglas de Docker.
   `systemctl restart` y `stop` no: el servicio de Debian borra todas las reglas al parar. Después hay que
   volver a aplicar el perfil y reiniciar Docker.

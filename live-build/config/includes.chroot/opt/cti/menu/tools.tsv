@@ -126,11 +126,16 @@ evidence	desktop	Editor de texto	org.gnome.TextEditor.desktop	Notas rápidas y M
 evidence	desktop	Meld	org.gnome.Meld.desktop	Comparación de ficheros y carpetas
 evidence	help	cti-smoke-test	cti-smoke-test	Comprobar que las herramientas están instaladas
 
-platforms	term	Descargar plataformas	sudo /opt/cti/stacks/fetch-stacks.sh	Clona OpenCTI, MISP, ATT&CK Navigator y SpiderFoot (requiere Docker)
-platforms	url	OpenCTI	http://localhost:8080	Plataforma de conocimiento CTI (docker compose en /opt/cti/stacks/opencti)
-platforms	url	MISP	https://localhost	Compartición de indicadores (docker compose en /opt/cti/stacks/misp)
-platforms	url	ATT&CK Navigator	http://localhost:4200	Mapas de técnicas ATT&CK
-platforms	url	SpiderFoot	http://127.0.0.1:5001	Automatización OSINT con interfaz web
+platforms	help	cti-stack	cti-stack	Plataformas en contenedores: estado, parar, actualizar y borrar
+platforms	term	OpenCTI	cti-stack open opencti	Conocimiento CTI en STIX 2.1 (12 GB de RAM)
+platforms	term	MISP	cti-stack open misp	Compartición de indicadores
+platforms	term	DFIR-IRIS	cti-stack open iris	Gestión de casos e incidentes
+platforms	term	CISO Assistant	cti-stack open ciso-assistant	Gobernanza y cumplimiento (GRC)
+platforms	term	Timesketch	cti-stack open timesketch	Líneas de tiempo forenses
+platforms	term	SpiderFoot	cti-stack open spiderfoot	Automatización OSINT
+platforms	term	ATT&CK Navigator	cti-stack open navigator	Mapas de técnicas ATT&CK
+platforms	term	GoPhish	cti-stack open gophish	Campañas de concienciación
+platforms	term	Miniflux	cti-stack open miniflux	Lector RSS de fuentes de amenazas
 
 # Gobernanza, auditoría defensiva y evidencias (añadido en la fase de gobernanza)
 recon	help	onionsearch	onionsearch --help	Búsqueda en motores de la red Tor (dark web)
@@ -163,8 +168,3 @@ governance	help	cti-feeds	cti-feeds --help	Descarga de catálogos públicos: ATT
 governance	help	cti-extras	cti-extras	Aplicaciones adicionales vía Flathub (Obsidian, Signal, Draw.io...)
 governance	help	cti-update	sudo cti-update --help	Actualizar paquetes y herramientas de un sistema instalado
 governance	desktop	Instalar en disco	calamares-install-debian.desktop	Instalación en disco con cifrado (Calamares)
-platforms	url	CISO Assistant	https://localhost:8443	Plataforma GRC: ISO 27001, NIS2, DORA, ENS, riesgos y controles
-platforms	url	DFIR-IRIS	https://localhost:8444	Gestión de casos e incidentes
-platforms	url	Timesketch	http://localhost:8445	Líneas de tiempo colaborativas
-platforms	url	GoPhish	https://localhost:3333	Campañas de concienciación frente al phishing
-platforms	url	Miniflux	http://localhost:8446	Agregador RSS de fuentes de amenazas

@@ -1,0 +1,301 @@
+#!/bin/bash
+# Plataformas de análisis en contenedores, sin root ni demonio (Podman).
+#
+# Uso: cti-stack ORDEN [PLATAFORMA]
+#   list               plataformas disponibles y estado
+#   up PLATAFORMA      la prepara la primera vez (descarga, contraseñas al azar) y la arranca
+#   open PLATAFORMA    lo mismo que up y además la abre en Firefox
+#   info PLATAFORMA    dirección, usuario y contraseña
+#   down PLATAFORMA    la para; los datos se conservan
+#   logs PLATAFORMA    últimas líneas del registro
+#   update PLATAFORMA  descarga la versión nueva y la reinicia
+#   remove PLATAFORMA  la borra con todos sus datos (pide confirmación)
+#
+# Los ficheros quedan en ~/cti-stacks/PLATAFORMA (CTI_STACKS cambia la carpeta). Los contenedores siguen el
+# perfil de cti-netprofile como cualquier programa: en vpn salen por el túnel y en tor, por Tor. Tras cambiar
+# de perfil, para y arranca la plataforma: recuerda el DNS de cuando se creó.
+set -euo pipefail
+BASE=${CTI_STACKS:-$HOME/cti-stacks}
+ALL="opencti misp iris ciso-assistant timesketch spiderfoot navigator gophish miniflux"
+
+die() { echo "cti-stack: $*" >&2; exit 1; }
+uso() { sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# Dirección, RAM recomendada (GB) y descripción
+datos() {
+    case "$1" in
+        opencti)        URL=http://localhost:8080   RAM=12 DESC="Conocimiento CTI en STIX 2.1" ;;
+        misp)           URL=https://localhost:10443 RAM=6  DESC="Compartición de indicadores" ;;
+        iris)           URL=https://localhost:8444  RAM=4  DESC="Gestión de casos e incidentes (DFIR-IRIS)" ;;
+        ciso-assistant) URL=https://localhost:8443  RAM=4  DESC="Gobernanza y cumplimiento (GRC)" ;;
+        timesketch)     URL=http://localhost:8445   RAM=8  DESC="Líneas de tiempo forenses" ;;
+        spiderfoot)     URL=http://localhost:5001   RAM=2  DESC="Automatización OSINT" ;;
+        navigator)      URL=http://localhost:4200   RAM=2  DESC="Mapas de técnicas ATT&CK" ;;
+        gophish)        URL=https://localhost:3333  RAM=2  DESC="Campañas de concienciación" ;;
+        miniflux)       URL=http://localhost:8446   RAM=2  DESC="Lector RSS de fuentes de amenazas" ;;
+        *) die "plataforma desconocida: $1 (disponibles: $ALL)" ;;
+    esac
+}
+
+azar() { python3 -c 'import secrets,string,sys; a=string.ascii_letters+string.digits; print("".join(secrets.choice(a) for _ in range(int(sys.argv[1]))))' "${1:-24}"; }
+# Las políticas de contraseña piden mayúscula, minúscula, número y símbolo.
+clave() { echo "Ct1-$(azar 16)"; }
+
+# pon CLAVE VALOR: fija la variable en .env (la sustituye, la descomenta o la añade)
+pon() {
+    CLAVE=$1 VALOR=$2 python3 - .env <<'PY'
+import os, re, sys
+k, v, p = os.environ["CLAVE"], os.environ["VALOR"], sys.argv[1]
+s = open(p).read()
+s, n = re.subn(rf"(?m)^#?[ \t]*{re.escape(k)}=.*$", lambda m: f"{k}={v}", s, count=1)
+open(p, "w").write(s if n else s.rstrip("\n") + f"\n{k}={v}\n")
+PY
+}
+acceso() { printf 'Usuario:    %s\nContraseña: %s\n' "$1" "$2" > .cti-acceso; }
+clona() { git clone -q --depth 1 "$1" "$DIR"; cd "$DIR"; umask 077; }
+
+prepara_opencti() {
+    clona https://github.com/OpenCTI-Platform/docker.git
+    cp .env.sample .env
+    # Todo lo que venga como "changeme" recibe un secreto propio, también si aparecen variables nuevas.
+    local k pass; pass=$(clave)
+    grep -iE '^[A-Z_0-9]+=changeme' .env | cut -d= -f1 | while read -r k; do pon "$k" "$(azar 32)"; done
+    pon OPENCTI_ADMIN_PASSWORD "$pass"
+    pon OPENCTI_ADMIN_TOKEN "$(python3 -c 'import uuid; print(uuid.uuid4())')"
+    pon OPENCTI_ENCRYPTION_KEY "$(python3 -c 'import base64,os; print(base64.b64encode(os.urandom(32)).decode())')"
+    pon ELASTIC_MEMORY_SIZE 2G
+    # xtm-composer exige el socket de Docker, es decir, el control de todos los contenedores; xtm-one es un
+    # asistente de IA aparte que gasta varios GB. Ninguno hace falta: se activan con COMPOSE_PROFILES en .env.
+    cat > docker-compose.override.yml <<'YML'
+services:
+  xtm-composer: {profiles: [composer]}
+  pgsql-xtm-one: {profiles: [xtm-one]}
+  xtm-one: {profiles: [xtm-one]}
+  xtm-one-worker: {profiles: [xtm-one]}
+YML
+    acceso "$(sed -n 's/^OPENCTI_ADMIN_EMAIL=//p' .env)" "$pass"
+}
+
+prepara_misp() {
+    clona https://github.com/MISP/misp-docker.git
+    cp template.env .env
+    local pass; pass=$(clave)
+    pon BASE_URL "$URL"
+    pon NGINX_HTTP_PORT 127.0.0.1:10080
+    pon NGINX_HTTPS_PORT 127.0.0.1:10443
+    pon ADMIN_EMAIL admin@admin.test
+    pon ADMIN_PASSWORD "$pass"
+    pon MYSQL_PASSWORD "$(azar 32)"
+    pon MYSQL_ROOT_PASSWORD "$(azar 32)"
+    pon REDIS_PASSWORD "$(azar 32)"
+    pon ENCRYPTION_KEY "$(azar 32)"
+    pon INNODB_BUFFER_POOL_SIZE 512M
+    acceso admin@admin.test "$pass"
+}
+
+prepara_iris() {
+    clona https://github.com/dfir-iris/iris-web.git
+    cp .env.example .env
+    local k pass; pass=$(clave)
+    grep -E '=__MUST_BE_CHANGED__' .env | cut -d= -f1 | while read -r k; do pon "$k" "$(azar 32)"; done
+    pon INTERFACE_HTTPS_PORT 8444
+    pon IRIS_ADM_PASSWORD "$pass"
+    bash scripts/gen-dev-cert.sh
+    acceso administrator "$pass"
+}
+
+prepara_ciso-assistant() {
+    clona https://github.com/intuitem/ciso-assistant-community.git
+    # Lo mismo que hace su docker-compose.sh con Podman: el usuario 1001 del contenedor escribe en ./db
+    mkdir -p db
+    podman unshare chown 1001:1001 db
+    podman unshare mkdir -p db/caddy
+    acceso admin@ciso.local "$(clave)"
+}
+primera_ciso-assistant() {
+    compose exec -T -e DJANGO_SUPERUSER_PASSWORD="$PASS" backend \
+        python manage.py createsuperuser --noinput --email "$USUARIO"
+}
+
+prepara_timesketch() {
+    # Su instalador exige root para dos ajustes que la imagen ya trae; el resto funciona sin él.
+    mkdir -p "$DIR"; cd "$DIR"; umask 022
+    curl -fsS https://raw.githubusercontent.com/google/timesketch/master/contrib/deploy_timesketch.sh -o instalar.orig
+    # shellcheck disable=SC2016  # patrones de sed, no variables
+    sed -e '/^if \[ "\$EUID"/,/^fi/d' -e '/^sysctl /d' -e '/^if .*vm\.max_map_count/,/^fi/d' \
+        -e 's/^chown /podman unshare chown /' instalar.orig > instalar.sh
+    ! grep -qE 'EUID|^sysctl|/etc/sysctl' instalar.sh || die "el instalador de Timesketch ha cambiado; revisa $DIR/instalar.orig"
+    START_CONTAINER='' bash instalar.sh --skip-create-user <<< n > instalar.log
+    [ -s timesketch/docker-compose.yml ] && [ -s timesketch/etc/timesketch/timesketch.conf ] || die "descarga incompleta; ver $DIR/instalar.log"
+    mv timesketch/* .; rmdir timesketch 2>/dev/null || rm -f timesketch/.env; rmdir timesketch 2>/dev/null || true
+    mv config.env .env; chmod 600 .env
+    pon NGINX_HTTP_PORT 127.0.0.1:8445
+    pon NGINX_HTTPS_PORT 127.0.0.1:8447
+    pon OPENSEARCH_MEM_USE_GB 2
+    acceso admin "$(clave)"; chmod 600 .cti-acceso
+}
+primera_timesketch() { compose exec -T timesketch-web tsctl create-user "$USUARIO" --password "$PASS"; }
+
+# compose.yaml tiene preferencia sobre el docker-compose.yml de cada proyecto, que no se toca (git pull).
+prepara_spiderfoot() {
+    clona https://github.com/smicallef/spiderfoot.git
+    umask 022
+    podman build -q -t localhost/cti-spiderfoot . >/dev/null
+    cat > compose.yaml <<'YML'
+services:
+  spiderfoot:
+    image: localhost/cti-spiderfoot
+    ports: ["127.0.0.1:5001:5001"]
+    volumes: ["datos:/var/lib/spiderfoot"]
+volumes: {datos: {}}
+YML
+}
+
+prepara_navigator() {
+    clona https://github.com/mitre-attack/attack-navigator.git
+    umask 022
+    podman build -q -t localhost/cti-navigator . >/dev/null
+    cat > compose.yaml <<'YML'
+services:
+  navigator:
+    image: localhost/cti-navigator
+    ports: ["127.0.0.1:4200:80"]
+YML
+}
+
+prepara_gophish() {
+    mkdir -p "$DIR"; cd "$DIR"; umask 077
+    local pass; pass=$(clave)
+    printf 'GOPHISH_INITIAL_ADMIN_PASSWORD=%s\n' "$pass" > .env
+    # El servidor de señuelos (8081) solo se abre desde este equipo: publicarlo es una decisión de cada campaña.
+    cat > docker-compose.yml <<'YML'
+services:
+  gophish:
+    image: docker.io/gophish/gophish:latest
+    environment:
+      - GOPHISH_INITIAL_ADMIN_PASSWORD
+      - ADMIN_LISTEN_URL=0.0.0.0:3333
+      - DB_FILE_PATH=/datos/gophish.db
+    volumes: ["datos:/datos:U"]
+    ports: ["127.0.0.1:3333:3333", "127.0.0.1:8081:80"]
+volumes: {datos: {}}
+YML
+    acceso admin "$pass"
+}
+
+prepara_miniflux() {
+    mkdir -p "$DIR"; cd "$DIR"; umask 077
+    local pass; pass=$(clave)
+    printf 'DB_PASSWORD=%s\nADMIN_PASSWORD=%s\n' "$(azar 32)" "$pass" > .env
+    cat > docker-compose.yml <<'YML'
+services:
+  miniflux:
+    image: docker.io/miniflux/miniflux:latest
+    ports: ["127.0.0.1:8446:8080"]
+    depends_on: {db: {condition: service_healthy}}
+    environment:
+      - DATABASE_URL=postgres://miniflux:${DB_PASSWORD}@db/miniflux?sslmode=disable
+      - RUN_MIGRATIONS=1
+      - CREATE_ADMIN=1
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD
+  db:
+    image: docker.io/library/postgres:17-alpine
+    environment: [POSTGRES_USER=miniflux, "POSTGRES_PASSWORD=${DB_PASSWORD}"]
+    volumes: ["datos:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "miniflux"], interval: 5s, retries: 20}
+volumes: {datos: {}}
+YML
+    acceso admin "$pass"
+}
+
+compose() { (cd "$DIR" && podman compose -p "cti-$NAME" "$@"); }
+preparada() { [ -f "$DIR/.cti-lista" ]; }
+exige_preparada() { preparada || die "$NAME no está instalada: cti-stack up $NAME"; }
+en_marcha() { [ -n "$(podman ps -q --filter "label=com.docker.compose.project=cti-$1" 2>/dev/null)" ]; }
+
+espera_web() {   # espera_web SEGUNDOS
+    local fin=$((SECONDS + $1)) code
+    echo -n "Esperando a $URL "
+    while [ $SECONDS -lt $fin ]; do
+        # -k: los certificados locales son autofirmados. Un 4xx también es un servidor en marcha.
+        code=$(curl -ks --noproxy '*' -o /dev/null -m 10 -w '%{http_code}' "$URL" || true)
+        case "$code" in 2*|3*|401|403) echo " listo"; return 0 ;; esac
+        echo -n .; sleep 5
+    done
+    echo; return 1
+}
+
+info() {
+    echo "$DESC"
+    echo "Dirección:  $URL"
+    [ ! -f "$DIR/.cti-acceso" ] || cat "$DIR/.cti-acceso"
+}
+
+arranca() {
+    local mem; mem=$(awk '/MemTotal/ {printf "%d", $2 / 1048576 + 0.5}' /proc/meminfo)
+    [ "$mem" -ge "$RAM" ] || echo "AVISO: $NAME va bien con $RAM GB de RAM y este equipo tiene $mem GB." >&2
+    systemctl --user start podman.socket || die "no hay sesión de systemd de usuario: ábrela con un inicio de sesión normal, no con su o sudo"
+    if ! preparada; then
+        [ ! -e "$DIR" ] || die "hay una preparación a medias en $DIR: bórrala con cti-stack remove $NAME y repite"
+        mkdir -p "$BASE"
+        echo "Preparando $NAME en $DIR ..."
+        ("prepara_$NAME")
+        touch "$DIR/.cti-lista"
+    fi
+    echo "Descargando imágenes y arrancando (la primera vez tarda) ..."
+    compose up -d
+    espera_web "${CTI_STACK_WAIT:-900}" || die "$NAME no responde todavía. Mira: cti-stack logs $NAME"
+    if declare -F "primera_$NAME" >/dev/null && [ ! -f "$DIR/.cti-usuario" ]; then
+        USUARIO=$(sed -n 's/^Usuario: *//p' "$DIR/.cti-acceso") PASS=$(sed -n 's/^Contraseña: *//p' "$DIR/.cti-acceso")
+        "primera_$NAME" >/dev/null || die "arrancó, pero no se pudo crear el usuario administrador"
+        touch "$DIR/.cti-usuario"
+    fi
+    echo; info
+}
+
+borra() {
+    [ -e "$DIR" ] || die "$NAME no está instalada"
+    local r=""
+    read -r -p "Se borrarán $DIR y todos los datos de $NAME. Escribe el nombre de la plataforma para confirmar: " r || true
+    [ "$r" = "$NAME" ] || die "cancelado"
+    if ls "$DIR"/*compose.y*ml >/dev/null 2>&1; then compose down -v --remove-orphans || true; fi
+    # Parte de los ficheros pertenece a usuarios de los contenedores: se borran desde su espacio de usuarios.
+    podman unshare rm -rf --one-file-system -- "${DIR:?}"
+}
+
+[ $# -gt 0 ] || { uso; exit 2; }
+ORDEN=$1
+case "$ORDEN" in -h|--help|help) uso; exit 0 ;; esac
+[ "$(id -u)" -ne 0 ] || die "ejecútalo con tu usuario, sin sudo: los contenedores no necesitan root"
+if [ "$ORDEN" = list ]; then
+    for n in $ALL; do
+        datos "$n"
+        if en_marcha "$n"; then e="en marcha"; elif [ -f "$BASE/$n/.cti-lista" ]; then e=parada; else e=-; fi
+        printf '%-15s %-10s %-27s %s\n' "$n" "$e" "$URL" "$DESC"
+    done
+    exit 0
+fi
+[ $# -eq 2 ] || { uso; exit 2; }
+NAME=$2
+datos "$NAME"
+DIR=$BASE/$NAME
+case "$ORDEN" in
+    up) arranca ;;
+    open)
+        # Desde el menú, el terminal se cierra al terminar: se espera para que dé tiempo a leer la contraseña.
+        r=0; "$0" up "$NAME" || r=$?
+        [ $r -ne 0 ] || { xdg-open "$URL" >/dev/null 2>&1 & }
+        [ ! -t 0 ] || read -r -p "Pulsa Intro para cerrar " _ || true
+        exit $r ;;
+    info) exige_preparada; info ;;
+    down) exige_preparada; compose down ;;
+    logs) exige_preparada; compose logs --tail 80 ;;
+    update)
+        exige_preparada
+        if [ -d "$DIR/.git" ]; then git -C "$DIR" pull -q --ff-only || die "no se puede actualizar $DIR con git pull"; fi
+        case "$NAME" in spiderfoot|navigator) podman build -q -t "localhost/cti-$NAME" "$DIR" >/dev/null ;; *) compose pull ;; esac
+        arranca ;;
+    remove) borra ;;
+    *) uso; exit 2 ;;
+esac

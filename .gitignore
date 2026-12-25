@@ -27,10 +27,6 @@ live-build/config/build
 live-build/config/hooks/live/
 live-build/config/hooks/normal/[1-9][0-9][0-9][0-9]-*
 live-build/config/package-lists/live.list.chroot
-# Clones de plataformas externas
-tools/stacks/*/
-!tools/stacks/README.md
-!tools/stacks/fetch-stacks.sh
 # ISOs descargadas o construidas localmente
 iso/
 boot-silence/
