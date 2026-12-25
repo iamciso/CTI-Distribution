@@ -15,7 +15,7 @@ Se evaluaron cuatro opciones:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ 5. Plataformas (Podman sin root, bajo demanda: cti-stack)   │  OpenCTI, MISP, ATT&CK Navigator
+│ 5. Plataformas (Podman sin root, bajo demanda: cti-stack)   │  OpenCTI, MISP, DFIR-IRIS...
 ├─────────────────────────────────────────────────────────────┤
 │ 4. Herramientas fuera de Debian (pipx, Go, releases GitHub) │  Maigret, subfinder, TruffleHog...
 ├─────────────────────────────────────────────────────────────┤
@@ -79,6 +79,11 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   build solo los invocan, de modo que un sistema instalado se actualiza con la misma lógica.
 - Plantillas de documentos en `/opt/cti/templates/` (`cti-report`), catálogos públicos descargables con
   `cti-feeds` y claves API gestionadas con `cti-keys`.
+- Trabajo sin conexión: el hook 0260 instala en `/opt/cti/offline` y `/opt/cti/data` lo que lista
+  `manifests/offline-tools.txt`, con versión y hash fijados, y convierte `docs/` a HTML. `cti-offline` lo sirve en
+  `127.0.0.1:8449` con una política que impide al navegador cargar nada de fuera. Del Navigator que publica MITRE
+  se quitan Google Analytics y las referencias a su web. La CI lo prueba sin red con Firefox
+  (`tests/check-offline.sh`).
 - El smoke test vive en la imagen (`/usr/local/bin/cti-smoke-test`); `tests/smoke-test.sh` es un
   envoltorio para ejecutarlo desde el repositorio.
 - Servicios con impacto en OPSEC o recursos (Tor, freshclam, dnscrypt) instalados pero

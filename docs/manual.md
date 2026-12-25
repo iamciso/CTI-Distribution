@@ -54,6 +54,8 @@ el usuario, la contraseña y la contraseña de cifrado son los que se elijan en 
    cti-feeds
    ```
 
+   ATT&CK y CAPEC ya vienen en la imagen (`/opt/cti/data`), así que se puede trabajar sin este paso.
+
 5. Verifica que todas las herramientas están presentes:
 
    ```bash
@@ -70,10 +72,10 @@ herramientas por funcionalidad, al estilo de Kali:
 | 1. Reconocimiento | Dominios, subdominios, DNS, certificados, huella web, buscadores de dispositivos, vigilancia RSS |
 | 2. Personas y redes sociales | Nombres de usuario, correos, teléfonos, cuentas Google, Instagram, Telegram, archivado de publicaciones |
 | 3. Ficheros, medios y metadatos | ExifTool, mat2, OCR, triaje de PDF y Office, carving, esteganografía, códigos QR |
-| 4. Análisis CTI | YARA, capa, Sigma, ATT&CK, IOCs, VirusTotal, GreyNoise, secretos en repositorios, JupyterLab |
+| 4. Análisis CTI | CyberChef, ATT&CK Navigator, YARA, capa, Sigma, IOCs, VirusTotal, GreyNoise, secretos en repositorios, JupyterLab |
 | 5. OPSEC y anonimato | Tor Browser, OnionShare, OpenSnitch, KeePassXC, discos cifrados, BleachBit, Firejail |
 | 6. Evidencias e informes | `cti-case`, `cti-evidence`, `cti-report`, CherryTree, LibreOffice, Thunderbird, warcio, OpenTimestamps |
-| 7. Plataformas | OpenCTI, MISP, ATT&CK Navigator, SpiderFoot, CISO Assistant, DFIR-IRIS, Timesketch, GoPhish y Miniflux (en contenedores) |
+| 7. Plataformas | OpenCTI, MISP, SpiderFoot, CISO Assistant, DFIR-IRIS, Timesketch, GoPhish y Miniflux (en contenedores) |
 | 8. Gobernanza y cumplimiento | Lynis, OpenSCAP, testssl, ssh-audit, checkdmarc, OSCAL, Trivy, Grype, Syft, instalador |
 
 Las herramientas de terminal se abren con `cti-run`: una ventana muestra la ayuda del comando y deja
@@ -164,11 +166,13 @@ seguido de `sudo dconf update`.
 
 ### 4.2 Panorama de amenazas o perfil de actor
 
-1. Actualiza los catálogos (`cti-feeds`) y consulta ATT&CK sin conexión:
+1. Dibuja las técnicas del actor en ATT&CK Navigator y consulta el catálogo desde Python. Todo funciona sin
+   conexión; con red, `cti-feeds` descarga antes las versiones más recientes:
 
    ```bash
-   attackcti --help
-   cti-python -c "import json; d=json.load(open('/home/analyst/cti-data/attack-enterprise.json')); print(len(d['objects']))"
+   cti-offline navigator
+   cti-offline list                    # versión y fecha de los catálogos en uso
+   cti-python -c "import json; d=json.load(open('/opt/cti/data/attack-enterprise.json')); print(len(d['objects']))"
    ```
 
 2. Prioriza vulnerabilidades con KEV y EPSS (`~/cti-data/cisa-kev.json`, `epss.csv.gz`) desde
@@ -176,7 +180,18 @@ seguido de `sudo dconf update`.
 3. Contrasta hipótesis con la matriz ACH (`cti-report new matriz-ach`).
 4. Publica el informe con `cti-report build`, indicando la etiqueta TLP en la cabecera.
 
-### 4.3 Auditoría y cumplimiento
+### 4.3 Análisis sin conexión
+
+`cti-offline cyberchef`, `cti-offline navigator` y `cti-offline docs` abren en Firefox las copias incluidas en la
+imagen. Las sirve un pequeño servidor que solo atiende a este equipo, y el navegador tiene prohibido cargar nada
+de fuera desde esas páginas: lo que pegues en CyberChef no sale. Por lo mismo, sus operaciones que consultan
+Internet (*HTTP request*, *DNS over HTTPS*, mapas) no funcionan ahí. El servidor se para al cerrar la sesión o con
+`cti-offline stop`.
+
+El Navigator usa el catálogo de ATT&CK más reciente entre el de la imagen y el de `~/cti-data`. Los enlaces a
+`attack.mitre.org` de cada técnica sí salen a Internet si los pulsas.
+
+### 4.4 Auditoría y cumplimiento
 
 - Postura de correo del dominio: `checkdmarc ejemplo.es`.
 - Configuración TLS y SSH de servicios propios: `testssl servidor:443`, `ssh-audit servidor`.
@@ -189,7 +204,7 @@ seguido de `sudo dconf update`.
   `cti-report list` muestra las plantillas disponibles.
 - Plataforma GRC completa: `cti-stack up ciso-assistant` (ver `docs/plataformas.md`).
 
-### 4.4 Gestión de incidentes y casos
+### 4.5 Gestión de incidentes y casos
 
 DFIR-IRIS (casos), Timesketch (líneas de tiempo) y MISP (compartición) se arrancan con `cti-stack up
 iris`, `timesketch` o `misp` (ver `docs/plataformas.md`). Para el triaje de correos y ficheros sospechosos sin abrirlos: `unfurl` para URLs,

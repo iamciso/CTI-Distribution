@@ -1,0 +1,7 @@
+[Unit]
+Description=CyberChef, ATT&CK Navigator y documentación en local (cti-offline)
+
+[Service]
+ExecStart=/usr/local/bin/cti-offline serve
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_UNIX

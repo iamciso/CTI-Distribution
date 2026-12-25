@@ -16,7 +16,7 @@
 # de perfil, para y arranca la plataforma: recuerda el DNS de cuando se creó.
 set -euo pipefail
 BASE=${CTI_STACKS:-$HOME/cti-stacks}
-ALL="opencti misp iris ciso-assistant timesketch spiderfoot navigator gophish miniflux"
+ALL="opencti misp iris ciso-assistant timesketch spiderfoot gophish miniflux"
 
 die() { echo "cti-stack: $*" >&2; exit 1; }
 uso() { sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -30,7 +30,6 @@ datos() {
         ciso-assistant) URL=https://localhost:8443  RAM=4  DESC="Gobernanza y cumplimiento (GRC)" ;;
         timesketch)     URL=http://localhost:8445   RAM=8  DESC="Líneas de tiempo forenses" ;;
         spiderfoot)     URL=http://localhost:5001   RAM=2  DESC="Automatización OSINT" ;;
-        navigator)      URL=http://localhost:4200   RAM=2  DESC="Mapas de técnicas ATT&CK" ;;
         gophish)        URL=https://localhost:3333  RAM=2  DESC="Campañas de concienciación" ;;
         miniflux)       URL=http://localhost:8446   RAM=2  DESC="Lector RSS de fuentes de amenazas" ;;
         *) die "plataforma desconocida: $1 (disponibles: $ALL)" ;;
@@ -172,18 +171,6 @@ services:
     ports: ["127.0.0.1:5001:5001"]
     volumes: ["datos:/var/lib/spiderfoot"]
 volumes: {datos: {}}
-YML
-}
-
-prepara_navigator() {
-    clona https://github.com/mitre-attack/attack-navigator.git
-    umask 022
-    podman build -q -t localhost/cti-navigator . >/dev/null
-    cat > compose.yaml <<'YML'
-services:
-  navigator:
-    image: localhost/cti-navigator
-    ports: ["127.0.0.1:4200:80"]
 YML
 }
 
@@ -352,7 +339,7 @@ case "$ORDEN" in
         exige_preparada
         if [ -d "$DIR/.git" ]; then git -C "$DIR" pull -q --ff-only || die "no se puede actualizar $DIR con git pull"; fi
         if declare -F "actualiza_$NAME" >/dev/null; then ("actualiza_$NAME"); fi
-        case "$NAME" in spiderfoot|navigator) podman build -q -t "localhost/cti-$NAME" "$DIR" >/dev/null ;; *) compose pull ;; esac
+        case "$NAME" in spiderfoot) podman build -q -t "localhost/cti-$NAME" "$DIR" >/dev/null ;; *) compose pull ;; esac
         # Parada completa: un proxy que no se recrea seguiría apuntando a las IP de los contenedores antiguos.
         compose down
         arranca ;;

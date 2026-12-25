@@ -40,7 +40,7 @@
 - [x] Perfiles Firejail para las herramientas que abren ficheros externos: zona sucia `cti-dirty` (#3).
 - [x] Huella mínima: arranque sin tráfico propio, nombre de equipo neutro, arkenfox y hora a demanda (#5).
 - [x] Contenedores sin root: Podman en lugar de Docker y `cti-stack` para las plataformas (#6).
-- [ ] CyberChef offline y ATT&CK Navigator sin Docker.
+- [x] Trabajo sin conexión con `cti-offline`: CyberChef, ATT&CK Navigator, catálogos STIX y documentación (#9).
 
 ## Fase 3 - Experiencia de analista
 

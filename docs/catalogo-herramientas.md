@@ -78,7 +78,9 @@ no están en Debian 13 y se instalan por pipx, Go o venv.
 | JupyterLab, pandas, matplotlib, folium, networkx, graphviz | deb | BSD | Análisis de datos, mapas y grafos |
 | OpenCTI | cont. | Apache-2 | Plataforma de conocimiento CTI |
 | MISP | cont. | AGPL-3 | Compartición de indicadores |
-| ATT&CK Navigator | cont. | Apache-2 | Mapas de técnicas |
+| CyberChef | release | Apache-2 | Descodificar y transformar datos, en local: `cti-offline cyberchef` |
+| ATT&CK Navigator | release | Apache-2 | Mapas de técnicas con los catálogos locales: `cti-offline navigator` |
+| ATT&CK (Enterprise, Mobile, ICS) y CAPEC en STIX 2.1 | release | Términos de MITRE | En `/opt/cti/data`; `cti-feeds` descarga versiones nuevas |
 
 ## OPSEC y cifrado
 
@@ -144,5 +146,4 @@ no están en Debian 13 y se instalan por pipx, Go o venv.
 | metagoofil, zuluCrypt | No están en Debian 13; cubiertos por theHarvester y Discos de GNOME |
 | twint, snscrape | Sin mantenimiento, rotas por cambios en las plataformas |
 | Obsidian, Joplin | No empaquetadas en Debian; candidatas vía Flatpak en fase 3 |
-| CyberChef | Candidata: descargar la release oficial en un hook (fase 2) |
 | radare2 / rizin / Cutter | No están en Debian 13 (radare2 solo en sid); candidatos vía .deb oficial o Flatpak en fase 2 |

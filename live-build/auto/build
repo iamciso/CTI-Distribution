@@ -2,6 +2,9 @@
 # lb build con registro en build.log. El código de salida es el de lb build y no el de tee: con una
 # tubería simple, un fallo de live-build pasaba desapercibido y el error real se perdía.
 set -e
+# La documentación va en la imagen (cti-offline docs); el hook 0260 la convierte a HTML.
+mkdir -p config/includes.chroot/opt/cti/docs
+cp ../docs/*.md config/includes.chroot/opt/cti/docs/
 status_file=$(mktemp)
 {
     status=0
