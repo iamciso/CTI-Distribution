@@ -71,7 +71,11 @@ DOCKER
     until user true 2>/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 1; done
     if ! user cti-stack up "$STACK"; then
         user podman ps -a || true
-        user cti-stack logs "$STACK" || true
+        for c in $(user podman ps -aq); do
+            echo "--- $(user podman inspect -f '{{.Name}}' "$c")"
+            user podman logs --tail 25 "$c" 2>&1 || true
+        done
+        docker exec "$CT" sh -c "ls -la /home/analista/cti-stacks/$STACK" || true
         exit 1
     fi
     user podman ps --format '{{.Names}}: {{.Status}}'
