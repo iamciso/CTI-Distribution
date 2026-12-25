@@ -34,6 +34,7 @@ riesgos que la distribución debe reducir:
 | 4 | Medios extraíbles montados con `noexec,nosuid,nodev` | `etc/udisks2/mount_options.conf` |
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
 | 6 | `cti-case`: manifiesto por caso, comprobación de hashes y entrega sellada que el destinatario puede verificar | `usr/local/bin/cti-case` |
+| 6 | `cti-evidence url` abre la página con Chromium aislado (nunca `--no-sandbox`) y un perfil de usar y tirar, sin cookies de otras capturas | `usr/local/bin/cti-evidence` |
 | 6 | `cti-evidence`: SHA-256, marca UTC, analista, nota, captura de páginas (PNG, PDF, HTML, WARC) y sello OpenTimestamps | `usr/local/bin/cti-evidence` |
 | 4, 5 | Hardening de la estación: sysctl restrictivo, auditd con reglas base, actualizaciones de seguridad automáticas, AppArmor, Secure Boot con shim firmado | `etc/sysctl.d`, `etc/audit/rules.d`, hook `0300`, `auto/config` |
 | 4 | USBGuard instalado pero apagado: su política generada en el build está vacía y bloquearía teclados y discos USB. Activar con `sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemctl enable --now usbguard usbguard-dbus` | hook `0300` |
@@ -133,6 +134,20 @@ cualquier perfil. Se cambian en `about:config`. Lo que más se nota:
 - WebRTC está desactivado: las videollamadas no funcionan hasta activar `media.peerconnection.enabled`.
 - El DNS va por Quad9 sin filtrado, para poder abrir dominios maliciosos.
 - Al abrirlo por primera vez descarga las extensiones de `addons.mozilla.org`: elige antes el perfil de red.
+
+## Huella de la captura web (`cti-evidence url`)
+
+El sitio recibe tres visitas seguidas desde tu salida de red actual (comprueba antes `cti-netcheck`): dos de
+Chromium (PNG y PDF) y una de wget (HTML y WARC). Las tres se presentan con el mismo Chrome en Linux e idioma
+`en-US`, sin cookies y sin delatarse como `HeadlessChrome` ni `Wget`.
+
+Eso evita los registros y filtros más simples, no un análisis serio: wget no ejecuta JavaScript y su huella TLS
+no es la de Chrome. Si el objetivo no debe saber que alguien archiva su página, captúrala a mano desde el
+navegador de la identidad (`cti-persona`) y registra el fichero con `cti-evidence FICHERO`.
+
+La página se abre con el aislamiento de Chromium activo. Si el sistema no lo permite (root, o user namespaces
+desactivados), la orden avisa y no la abre en Chromium. Para muestras o páginas claramente maliciosas usa además
+la zona sucia (`cti-dirty`) o una VM.
 
 ## Identidades ficticias (`cti-persona`)
 

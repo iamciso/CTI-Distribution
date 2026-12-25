@@ -104,6 +104,19 @@ jobs:
         env:
           CTI_TEST_PYTHON: /tmp/v/bin/python
 
+  check-captura:
+    name: Captura web con Chromium aislado
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+      options: --privileged --shm-size=1g
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium wget file python3 >/dev/null
+      # Ubuntu restringe los user namespaces con AppArmor; Debian no.
+      - run: echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+      - run: useradd -m analista && runuser -u analista -- tests/check-captura.sh
+
   check-dirty:
     name: Prueba de cti-dirty (sin Firejail)
     runs-on: ubuntu-latest

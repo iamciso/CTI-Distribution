@@ -133,6 +133,7 @@ seguido de `sudo dconf update`.
    cti-case verify                      # comprueba todas las evidencias del caso
    ```
 
+   Cada captura son tres visitas al sitio desde tu red actual; `docs/opsec.md` explica qué ve el sitio.
    Los ficheros de fuera del caso se copian a `evidencias/` y el original no se toca. El registro es
    `manifiesto.csv`. Sin caso activo, todo se acumula en `~/Evidence/manifest.csv`.
 6. Limpia los metadatos de lo que vayas a publicar (`mat2 fichero`), siempre sobre una copia: modificar una
