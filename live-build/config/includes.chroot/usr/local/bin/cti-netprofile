@@ -14,6 +14,9 @@
 #                              Imprime las reglas nftables sin aplicarlas (auditoría y tests).
 #                              Acepta --tor-uid UID si no existe el usuario _tor-ctidistro.
 #
+# Los contenedores Docker siguen el mismo perfil: en vpn solo salen por el túnel y en tor no salen a
+# Internet (sus conexiones no pasan por Tor). Las plataformas locales siguen accesibles en 127.0.0.1.
+#
 # El perfil no sobrevive al reinicio: el sistema arranca siempre en "direct".
 # Comprueba el resultado real con cti-netcheck.
 set -eu
@@ -127,6 +130,40 @@ RULES
 
 render_direct() { render_reset; }
 
+# Acceso del propio equipo a sus contenedores (docker-proxy atiende 127.0.0.1:PUERTO y conecta con la IP
+# del contenedor). Solo hacia direcciones privadas: un puente físico que se llamase "br-algo" no
+# serviría para salir a Internet.
+render_output_containers() {
+    for br in docker0 'br-*'; do
+        cat <<RULES
+        oifname "$br" ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } accept comment "contenedores locales"
+        oifname "$br" ip6 daddr fc00::/7 accept comment "contenedores locales"
+RULES
+    done
+}
+
+# El tráfico de los contenedores no pasa por output sino por forward: sin esta cadena saldría por la red
+# física saltándose el kill switch. $1 = interfaz del túnel; vacío = sin salida a Internet.
+render_forward() {
+    cat <<RULES
+    chain forward {
+        type filter hook forward priority 10; policy drop;
+RULES
+    for in in docker0 'br-*'; do
+        for out in docker0 'br-*'; do
+            printf '        iifname "%s" oifname "%s" accept comment "entre contenedores"\n' "$in" "$out"
+        done
+        if [ -n "$1" ]; then
+            printf '        iifname "%s" oifname "%s" accept comment "contenedores por el túnel VPN"\n' "$in" "$1"
+            printf '        iifname "%s" oifname "%s" ct state established,related accept\n' "$1" "$in"
+        fi
+    done
+    cat <<RULES
+        counter drop comment "cti-netprofile: contenedor bloqueado"
+    }
+RULES
+}
+
 render_vpn() {
     render_reset
     cat <<RULES
@@ -147,10 +184,14 @@ RULES
     cat <<RULES
         udp sport 68 udp dport 67 accept comment "DHCP"
         icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept comment "descubrimiento de vecinos"
+RULES
+    render_output_containers
+    cat <<RULES
         counter drop comment "cti-netprofile vpn: bloqueado"
     }
-}
 RULES
+    render_forward "$VPN_IFACE"
+    echo "}"
 }
 
 render_tor() {
@@ -163,8 +204,14 @@ table $KS_TABLE {
         meta skuid $TOR_UID accept comment "instancia de Tor $TOR_INSTANCE"
         udp sport 68 udp dport 67 accept comment "DHCP"
         icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept comment "descubrimiento de vecinos"
+RULES
+    render_output_containers
+    cat <<RULES
         counter drop comment "cti-netprofile tor: bloqueado"
     }
+RULES
+    render_forward ""
+    cat <<RULES
 }
 table $TOR_TABLE {
     chain output {
@@ -172,6 +219,8 @@ table $TOR_TABLE {
         meta skuid $TOR_UID return
         udp dport 53 redirect to :$TOR_DNS_PORT comment "DNS por Tor"
         ip daddr 127.0.0.0/8 return
+        oifname "docker0" ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } return comment "contenedores locales"
+        oifname "br-*" ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } return comment "contenedores locales"
         meta l4proto tcp redirect to :$TOR_TRANS_PORT comment "TCP por Tor"
     }
 }
@@ -268,6 +317,7 @@ profile_tor() {
     save_profile tor
     wait_tor
     echo "Perfil tor activo: todo el TCP y el DNS salen por Tor; UDP, ICMP e IPv6 están bloqueados."
+    echo "Los contenedores Docker no tienen salida a Internet en este perfil (no pasarían por Tor)."
     echo "Tor Browser lanzaría un segundo Tor dentro de Tor: en este perfil usa Firefox, o Tor Browser con"
     echo "TOR_SKIP_LAUNCH=1 TOR_SOCKS_PORT=9052. Comprueba con: cti-netcheck  (debe decir 'Tor: SI')"
 }

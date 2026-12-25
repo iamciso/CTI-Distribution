@@ -43,6 +43,15 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq nftables
       - run: sudo tests/check-netprofile.sh
 
+  check-docker-firewall:
+    name: Docker con el cortafuegos y el kill switch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nftables conntrack busybox-static
+      - run: sudo tests/check-docker-firewall.sh
+
   check-persona:
     name: Prueba funcional de cti-persona
     runs-on: ubuntu-latest

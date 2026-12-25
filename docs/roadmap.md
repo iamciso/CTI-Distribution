@@ -34,6 +34,7 @@
 ## Fase 2 - Capa OPSEC completa
 
 - [x] `cti-netprofile` (directo / vpn / tor) con kill switch en nftables (#1).
+- [x] Contenedores Docker con red y sujetos al kill switch de `cti-netprofile` (#7).
 - [ ] dnscrypt-proxy configurado y activable con un comando.
 - [x] Perfiles de Firefox por identidad y lanzador de "persona": `cti-persona` (#2).
 - [x] Perfiles Firejail para las herramientas que abren ficheros externos: zona sucia `cti-dirty` (#3).

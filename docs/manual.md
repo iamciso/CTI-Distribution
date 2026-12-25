@@ -235,5 +235,7 @@ sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enabl
 | Una aplicación no arranca en la zona sucia | `cti-dirty selftest` comprueba el aislamiento; `cti-dirty open --dry-run FICHERO` muestra la orden exacta de Firejail para probarla a mano |
 | No puedo ejecutar un programa desde un USB | Es intencionado (`noexec`): cópialo al disco y analízalo con `cti-dirty triage` antes de nada |
 | Sin red tras `cti-netprofile vpn` | Es el kill switch: el túnel no está arriba o la VPN no entrega DNS; `sudo cti-netprofile status`, reconecta la VPN y vuelve a aplicar el perfil, o `sudo cti-netprofile direct` |
+| Un contenedor Docker no tiene Internet | En el perfil `tor` es intencionado; en `vpn` solo sale por el túnel. Si la plataforma necesita Internet, usa `vpn` o `direct` |
+| Otro equipo de la red no ve una plataforma publicada en Docker | Es intencionado: el cortafuegos solo permite abrirlas desde el propio equipo (`127.0.0.1`) |
 | `cti-netprofile tor` tarda o `cti-netcheck` no dice `Tor: SI` | Tor aún se está conectando: `journalctl -u tor@ctidistro -f`; en redes que bloquean Tor hacen falta puentes (`Bridge` en `/etc/tor/instances/ctidistro/torrc`) |
 | VirtualBox muy lento en Windows | Hyper-V o WSL2 activos obligan a VirtualBox a usar su modo de compatibilidad |

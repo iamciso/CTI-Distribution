@@ -20,6 +20,10 @@ sudo systemctl start docker
 sudo /opt/cti/stacks/fetch-stacks.sh     # o: tools/stacks/fetch-stacks.sh ~/stacks
 ```
 
+Las plataformas se abren solo desde el propio equipo (`127.0.0.1`): el cortafuegos cierra a la red
+local los puertos publicados. Sus contenedores siguen el perfil de `cti-netprofile`: en `vpn` salen
+únicamente por el túnel y en `tor` no tienen Internet (ver `docs/opsec.md`).
+
 SpiderFoot no se instala con pipx: su última versión (4.0, 2022) fija dependencias que no
 compilan en el Python 3.13 de trixie, así que se construye su imagen oficial (Python 3.8 en Alpine).
 

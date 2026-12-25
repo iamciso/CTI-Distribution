@@ -1,4 +1,4 @@
-.PHONY: build clean check check-netprofile check-persona check-dirty lint
+.PHONY: build clean check check-netprofile check-docker-firewall check-persona check-dirty lint
 
 build:
 	cd live-build && sudo lb build   # auto/build guarda build.log y devuelve el código de lb build
@@ -11,6 +11,9 @@ check:
 
 check-netprofile:
 	sudo tests/check-netprofile.sh
+
+check-docker-firewall:
+	sudo tests/check-docker-firewall.sh
 
 check-persona:
 	tests/check-persona.sh

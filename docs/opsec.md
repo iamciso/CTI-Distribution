@@ -65,6 +65,14 @@ Decisiones de diseño:
 - **DNS.** En `tor`, NetworkManager deja de gestionar `/etc/resolv.conf` (drop-in `dns=none`) y el fichero
   apunta a `127.0.0.1`; la redirección nftables lleva el puerto 53 al DNSPort de Tor. En `vpn`, si la VPN no
   entrega resolvedor, el DNS simplemente no funciona (fallo visible, no fuga): configúralo en la conexión.
+- **Contenedores Docker.** Su tráfico no pasa por la cadena de salida sino por la de reenvío, así que el
+  perfil filtra las dos. En `direct` salen a Internet; en `vpn` solo por el túnel, y si cae no sale nada; en
+  `tor` no salen, porque sus conexiones no pasarían por Tor. En todos los perfiles los contenedores se
+  hablan entre sí y las plataformas se abren en `127.0.0.1:PUERTO`, pero la red local no llega a ellas
+  aunque se publiquen con `-p PUERTO:PUERTO`. Lo comprueba `tests/check-docker-firewall.sh` en cada push.
+- **Recarga del cortafuegos.** `systemctl reload nftables` conserva el kill switch y las reglas de Docker.
+  `systemctl restart` y `stop` no: el servicio de Debian borra todas las reglas al parar. Después hay que
+  volver a aplicar el perfil y reiniciar Docker.
 - **Instancia propia de Tor.** `tor@ctidistro` no interfiere con el servicio `tor` estándar (SOCKS 9050) ni
   con Tor Browser (9150). En perfil `tor`, Tor Browser haría Tor sobre Tor: usa Firefox o lánzalo con
   `TOR_SKIP_LAUNCH=1 TOR_SOCKS_PORT=9052`.
