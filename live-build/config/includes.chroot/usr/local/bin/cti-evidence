@@ -5,16 +5,26 @@
 #   cti-evidence <fichero> [nota]        registra un fichero existente
 #   cti-evidence url <URL> [nota]        captura una página (PNG, PDF, HTML y WARC) y la registra
 #   cti-evidence verify <fichero>        comprueba el hash frente al manifiesto y el sello .ots
-# Variables: CTI_EVIDENCE_DIR (por defecto ~/Evidence), CTI_NO_OTS=1 para no sellar.
-# El registro se acumula en $CTI_EVIDENCE_DIR/manifest.csv
+# Con un caso activo (cti-case use) todo va a ese caso: lo que esté fuera se copia a su carpeta evidencias/ y
+# las rutas del manifiesto son relativas al caso. Sin caso, se acumula en ~/Evidence/manifest.csv.
+# Variables: CTI_EVIDENCE_DIR (otra carpeta, sin caso), CTI_NO_OTS=1 para no sellar.
 set -eu
 
-dir="${CTI_EVIDENCE_DIR:-$HOME/Evidence}"
-manifest="$dir/manifest.csv"
-mkdir -p "$dir"
-[ -f "$manifest" ] || echo "timestamp_utc,sha256,size_bytes,path,host,analyst,note,ots" > "$manifest"
+cases="${CTI_CASES_DIR:-$HOME/Casos}"
+case=""
+if [ -z "${CTI_EVIDENCE_DIR:-}" ] && [ -s "$cases/.activo" ]; then
+    case=$(cat "$cases/.activo")
+    if ! grep -q '"estado": "abierto"' "$cases/$case/caso.json" 2>/dev/null; then
+        echo "El caso activo ($case) no existe o está cerrado: elige otro con cti-case use" >&2; exit 1
+    fi
+    dir=$(realpath "$cases/$case"); manifest="$dir/manifiesto.csv"
+else
+    dir="${CTI_EVIDENCE_DIR:-$HOME/Evidence}"; manifest="$dir/manifest.csv"
+    mkdir -p "$dir"
+    [ -f "$manifest" ] || echo "timestamp_utc,sha256,size_bytes,path,host,analyst,note,ots" > "$manifest"
+fi
 
-usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 stamp() {
     # Sello de tiempo externo (OpenTimestamps): crea <fichero>.ots; requiere red. No bloquea si falla.
@@ -23,16 +33,43 @@ stamp() {
     if ots stamp "$1" >/dev/null 2>&1 && [ -f "$1.ots" ]; then echo "si"; else echo "fallo"; fi
 }
 
+csv() { printf '"%s"' "$(printf '%s' "$1" | sed 's/"/""/g')"; }
+
+# Copia una evidencia al caso sin pisar otra que se llame igual.
+adopt() {
+    to="$dir/evidencias/$(basename "$1")"
+    if [ -e "$to" ] && ! cmp -s "$1" "$to"; then
+        to="$dir/evidencias/$(date -u +%Y%m%d-%H%M%S)-$(basename "$1")"
+        [ ! -e "$to" ] || { echo "Ya existe: $to" >&2; exit 1; }
+    fi
+    [ -e "$to" ] || cp --preserve=timestamps "$1" "$to"
+    cmp -s "$1" "$to" || { echo "La copia no coincide con el original: $1" >&2; exit 1; }
+    printf '%s' "$to"
+}
+
+# register FICHERO NOTA [ORIGEN]. El origen (URL o nombre original, sin la ruta) solo se anota en los casos.
 register() {
     file=$1; note=${2:-}
     [ -f "$file" ] || { echo "No existe: $file" >&2; exit 1; }
+    abs=$(realpath "$file"); path=$abs; from=""
+    if [ -n "$case" ]; then
+        from=${3:-$(basename "$abs")}
+        case "$abs" in
+            "$dir"/*) ;;
+            *) abs=$(adopt "$abs") ;;
+        esac
+        path=${abs#"$dir"/}
+    fi
     ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    sha=$(sha256sum "$file" | awk '{print $1}')
-    size=$(stat -c %s "$file")
-    abs=$(realpath "$file")
-    note_esc=$(printf '%s' "$note" | sed 's/"/""/g')
+    sha=$(sha256sum < "$abs" | cut -d' ' -f1)
+    size=$(stat -c %s "$abs")
     ots=$(stamp "$abs")
-    printf '%s,%s,%s,"%s",%s,%s,"%s",%s\n' "$ts" "$sha" "$size" "$abs" "$(hostname)" "$(id -un)" "$note_esc" "$ots" >> "$manifest"
+    {
+        printf '%s,%s,%s,%s,%s,%s,%s,%s' "$ts" "$sha" "$size" "$(csv "$path")" "$(hostname)" "$(id -un)" "$(csv "$note")" "$ots"
+        [ -z "$case" ] || printf ',%s' "$(csv "$from")"
+        echo
+    } >> "$manifest"
+    [ -z "$case" ] || echo "Caso      : $case"
     echo "Registrado: $abs"
     echo "SHA-256   : $sha"
     echo "Sello OTS : $ots"
@@ -42,28 +79,35 @@ register() {
 capture_url() {
     url=$1; note=${2:-}
     host=$(printf '%s' "$url" | sed -E 's#^[a-z]+://##; s#[/?].*##; s#[^A-Za-z0-9.-]#_#g')
-    case="$dir/$(date -u +%Y%m%d-%H%M%S)-$host"
-    mkdir -p "$case"
-    echo "Capturando $url en $case"
-    printf '%s\n' "$url" > "$case/url.txt"
+    out="$dir/${case:+capturas/}$(date -u +%Y%m%d-%H%M%S)-$host"
+    mkdir -p "$out"
+    echo "Capturando $url en $out"
+    printf '%s\n' "$url" > "$out/url.txt"
     if command -v chromium >/dev/null 2>&1; then
         chromium --headless=new --no-sandbox --disable-gpu --hide-scrollbars --window-size=1440,2400 \
-            --screenshot="$case/page.png" "$url" >/dev/null 2>&1 || echo "  (captura PNG fallida)" >&2
-        chromium --headless=new --no-sandbox --disable-gpu --print-to-pdf="$case/page.pdf" \
+            --screenshot="$out/page.png" "$url" >/dev/null 2>&1 || echo "  (captura PNG fallida)" >&2
+        chromium --headless=new --no-sandbox --disable-gpu --print-to-pdf="$out/page.pdf" \
             --no-pdf-header-footer "$url" >/dev/null 2>&1 || echo "  (PDF fallido)" >&2
     fi
-    wget -q --timeout=30 --tries=2 --warc-file="$case/page" -O "$case/page.html" "$url" \
+    wget -q --timeout=30 --tries=2 --warc-file="$out/page" -O "$out/page.html" "$url" \
         || echo "  (descarga HTML/WARC fallida)" >&2
-    for f in "$case"/url.txt "$case"/page.png "$case"/page.pdf "$case"/page.html "$case"/page.warc.gz; do
-        [ -f "$f" ] && register "$f" "$note"
+    for f in "$out"/url.txt "$out"/page.png "$out"/page.pdf "$out"/page.html "$out"/page.warc.gz; do
+        [ ! -f "$f" ] || register "$f" "$note" "$url"
     done
 }
 
 verify() {
     file=$1
-    abs=$(realpath "$file")
-    sha=$(sha256sum "$file" | awk '{print $1}')
-    line=$(grep -F "\"$abs\"" "$manifest" | tail -n 1 || true)
+    abs=$(realpath "$file"); path=$abs
+    # Un fichero de un caso se comprueba con el manifiesto de ese caso, sea o no el activo.
+    root=$(realpath -m "$cases")
+    case "$abs" in
+        "$root"/*/*)
+            sub=${abs#"$root"/}; owner="$root/${sub%%/*}"
+            [ ! -f "$owner/manifiesto.csv" ] || { manifest="$owner/manifiesto.csv"; path=${abs#"$owner"/}; } ;;
+    esac
+    sha=$(sha256sum < "$file" | cut -d' ' -f1)
+    line=$(grep -F ",$(csv "$path")," "$manifest" | tail -n 1 || true)
     [ -n "$line" ] || { echo "No está en el manifiesto: $abs" >&2; exit 1; }
     reg=$(printf '%s' "$line" | cut -d, -f2)
     if [ "$reg" = "$sha" ]; then echo "Hash correcto: $sha"; else echo "HASH DISTINTO: manifiesto $reg, actual $sha" >&2; exit 2; fi

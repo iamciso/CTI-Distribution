@@ -117,6 +117,7 @@ opsec	help	proxychains4	proxychains4	Encadenar proxies y Tor para cualquier coma
 opsec	help	Firejail	firejail --help	Abrir aplicaciones en un entorno confinado
 opsec	help	age	age --help	Cifrado moderno de ficheros
 
+evidence	help	cti-case	cti-case --help	Casos: carpeta, manifiesto, STIX y entrega sellada
 evidence	help	cti-evidence	cti-evidence	Registrar un fichero como evidencia (hash + tiempo)
 evidence	desktop	CherryTree	cherrytree.desktop	Notas jerárquicas por caso
 evidence	desktop	LibreOffice Writer	libreoffice-writer.desktop	Informes

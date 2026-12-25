@@ -127,6 +127,7 @@ no están en Debian 13 y se instalan por pipx, Go o venv.
 | CherryTree | deb | Notas jerárquicas por caso |
 | LibreOffice, pandoc | deb | Informes; pandoc convierte Markdown a PDF/DOCX |
 | KeePassXC | deb | Claves API y credenciales de personas ficticias |
+| `cti-case` | propio | Casos: carpeta, manifiesto, exportación STIX 2.1 y entrega sellada |
 | `cti-evidence` | propio | Hash, marca de tiempo, captura de páginas y sello OpenTimestamps |
 | `cti-report` | propio | Plantillas Markdown (inteligencia, ACH, riesgos, auditoría, política, playbook, proveedores) y PDF/DOCX con pandoc y XeLaTeX |
 

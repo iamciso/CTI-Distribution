@@ -1,0 +1,486 @@
+#!/usr/bin/python3
+"""cti-case: cada investigación en su carpeta, con manifiesto propio, exportación STIX y entrega sellada.
+
+Uso: cti-case ORDEN [CASO] [opciones]      (sin CASO, se usa el activo)
+  new CASO [--titulo T] [--tlp amber] [--autor ORGANIZACIÓN]
+                     crea el caso y lo deja activo: evidencias, capturas, notas e informe (informe de
+                     inteligencia y matriz ACH). El autor es quien firma el STIX; por defecto, nadie.
+  use CASO|--none    fija o suelta el caso activo: cti-evidence y cti-report escriben en él
+  list               casos, estado y número de evidencias
+  verify [CASO]      comprueba todos los hashes y avisa de ficheros sin registrar
+  export [CASO] [-o FICHERO]
+                     paquete STIX 2.1 para OpenCTI o MISP: evidencias (observed-data), tabla de indicadores
+                     del informe e informe (report), con su TLP
+  close [CASO] [--con-notas]
+                     verifica, sella los hashes con OpenTimestamps y crea el ZIP de entrega. Las notas de
+                     trabajo no se incluyen salvo que se pida
+  reopen CASO        vuelve a abrir un caso cerrado
+
+Los casos están en ~/Casos (CTI_CASES_DIR cambia la carpeta). CTI_NO_OTS=1 evita el sello externo.
+"""
+import csv
+import getpass
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import uuid
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+BASE = Path(os.environ.get("CTI_CASES_DIR") or Path.home() / "Casos")
+ACTIVE = BASE / ".activo"
+DELIVERIES = BASE / "entregas"
+REPORT = "informe/informe-inteligencia.md"
+MANIFEST = "manifiesto.csv"
+SUMS = "SHA256SUMS"
+FIELDS = ["timestamp_utc", "sha256", "size_bytes", "path", "host", "analyst", "note", "ots", "source"]
+# Marcas TLP 2.0 oficiales de OASIS. OpenCTI no lee esa extensión, sino sus campos x_opencti_*.
+TLP = {
+    "clear": "94868c89-83c2-464b-929b-a1a8aa3c8487",
+    "green": "bab4a63c-aed9-4cf5-a766-dfca5abac2bb",
+    "amber": "55d920b0-5e8b-4f79-9ee9-91f868d9b421",
+    "amber+strict": "939a9414-2ddd-4d32-a0cd-375ea402b003",
+    "red": "e828b379-4e03-4974-9ac4-e53a884c97c1",
+}
+TLP_EXTENSION = "extension-definition--60a3c5c5-0d10-413e-aab3-9e08dde9e88d"
+SCO_NAMESPACE = uuid.UUID("00abedb4-aa42-466c-9c01-fed23315a9b7")  # fijado por la especificación STIX 2.1
+
+
+def die(msg, code=1):
+    print(f"cti-case: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def warn(msg):
+    print(f"AVISO: {msg}", file=sys.stderr)
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+# --- Casos ------------------------------------------------------------------------------------
+
+def valid_id(name):
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name)) and name != DELIVERIES.name
+
+
+def active():
+    return ACTIVE.read_text().strip() if ACTIVE.is_file() else ""
+
+
+def set_active(name):
+    if name:
+        ACTIVE.write_text(name + "\n")
+    else:
+        ACTIVE.unlink(missing_ok=True)
+
+
+def find(name):
+    """Carpeta y datos del caso indicado o, sin nombre, del activo."""
+    name = name or active() or die("no hay caso activo: indica uno (cti-case list)")
+    if not valid_id(name) or not (BASE / name / "caso.json").is_file():
+        die(f"no existe el caso {name} (cti-case list)")
+    folder = BASE / name
+    return folder, json.loads((folder / "caso.json").read_text())
+
+
+def save(folder, case, event=None):
+    if event:
+        case["historial"].append({"fecha": now(), "evento": event, "analista": getpass.getuser()})
+    tmp = folder / "caso.json.tmp"
+    tmp.write_text(json.dumps(case, ensure_ascii=False, indent=2) + "\n")
+    tmp.replace(folder / "caso.json")
+
+
+def require_open(folder, case):
+    if case["estado"] != "abierto":
+        die(f"el caso {folder.name} está cerrado (cti-case reopen {folder.name})")
+
+
+def on_live_without_persistence():
+    return Path("/run/live").is_dir() and " /run/live/persistence/" not in Path("/proc/mounts").read_text()
+
+
+def cmd_new(args):
+    name, opts = parse(args, {"--titulo": True, "--tlp": True, "--autor": True})
+    if not name or not valid_id(name):
+        die("nombre de caso no válido: letras sin acentos, cifras, - y _; hasta 64 caracteres")
+    folder = BASE / name
+    if folder.exists():
+        die(f"ya existe {folder}")
+    title = " ".join(opts.get("--titulo", name).split())
+    tlp = opts.get("--tlp", "amber").lower().removeprefix("tlp:")
+    if tlp not in TLP:
+        die(f"TLP no válido: {tlp} ({', '.join(TLP)})")
+    os.umask(0o077)
+    BASE.mkdir(parents=True, exist_ok=True)
+    for sub in ("evidencias", "capturas", "notas", "informe"):
+        (folder / sub).mkdir(parents=True)
+    with open(folder / MANIFEST, "w", newline="") as f:
+        csv.writer(f, lineterminator="\n").writerow(FIELDS)
+    (folder / "notas/notas.md").write_text(f"# Notas de trabajo: {title}\n\n")
+    save(folder, {"id": name, "uuid": str(uuid.uuid4()), "titulo": title, "autor": opts.get("--autor", ""),
+                  "creado": now(), "estado": "abierto", "historial": []}, "creado")
+    for template, heading in (("informe-inteligencia", title), ("matriz-ach", f"Matriz ACH: {title}")):
+        doc = folder / "informe" / f"{template}.md"
+        r = subprocess.run(["cti-report", "new", template, str(doc)], capture_output=True, text=True)
+        if r.returncode:
+            die(f"no se pudo crear {doc}: {r.stderr.strip()}")
+        text = doc.read_text()
+        quoted = json.dumps(heading, ensure_ascii=False)
+        text = re.sub(r"(?m)^title: .*$", lambda _: f"title: {quoted}", text, count=1)
+        text = re.sub(r"(?m)^tlp: .*$", f'tlp: "TLP:{tlp.upper()}"', text, count=1)
+        doc.write_text(text)
+    set_active(name)
+    print(f"Caso {name} creado y activo en {folder}")
+    print(f"Empieza por los requisitos de información: {folder / REPORT}")
+    if on_live_without_persistence():
+        warn("sesión en vivo sin persistencia: el caso se pierde al apagar.")
+
+
+def cmd_use(args):
+    if args == ["--none"]:
+        set_active("")
+        print("Sin caso activo: cti-evidence vuelve a ~/Evidence")
+        return
+    name, _ = parse(args, {})
+    if not name:
+        print(active() or "Sin caso activo")
+        return
+    folder, case = find(name)
+    require_open(folder, case)
+    set_active(name)
+    print(f"Caso activo: {name} ({case['titulo']})")
+
+
+def cmd_list(args):
+    parse(args, {}, positional=False)
+    current = active()
+    found = False
+    for conf in sorted(BASE.glob("*/caso.json")):
+        found = True
+        case, name = json.loads(conf.read_text()), conf.parent.name
+        n = len({r["path"] for r in manifest(conf.parent)})
+        print(f"{'*' if name == current else ' '} {name:<28} {case['estado']:<8} {n:>4} evidencias  {case['titulo']}")
+    if not found:
+        print("No hay casos (cti-case new NOMBRE)")
+
+
+# --- Manifiesto -------------------------------------------------------------------------------
+
+def manifest(folder):
+    with open(folder / MANIFEST, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def inside(folder, rel):
+    """Ruta del manifiesto dentro del caso, o None si apunta fuera o a un enlace."""
+    path = folder / rel
+    if path.is_symlink() or not path.resolve().is_relative_to(folder.resolve()):
+        return None
+    return path
+
+
+def check(folder):
+    """Compara cada evidencia con el manifiesto. Devuelve el número de errores."""
+    first, last, errors = {}, {}, 0
+    for row in manifest(folder):
+        first.setdefault(row["path"], row["sha256"])
+        last[row["path"]] = row["sha256"]
+    for rel, expected in last.items():
+        path = inside(folder, rel)
+        if path is None or not path.is_file():
+            print(f"FALTA     {rel}")
+        elif sha256(path) != expected:
+            print(f"ALTERADA  {rel}")
+        else:
+            if first[rel] != expected:
+                warn(f"{rel} se registró más de una vez con contenido distinto")
+            continue
+        errors += 1
+    for sub in ("evidencias", "capturas"):
+        for path in sorted((folder / sub).rglob("*")):
+            rel = str(path.relative_to(folder))
+            stamp_of = rel.removesuffix(".ots")
+            if not path.is_dir() and rel not in last and not (rel.endswith(".ots") and stamp_of in last):
+                warn(f"sin registrar: {rel} (cti-evidence {path})")
+    print(f"{len(last) - errors} de {len(last)} evidencias correctas")
+    return errors
+
+
+def cmd_verify(args):
+    name, _ = parse(args, {})
+    sys.exit(2 if check(find(name)[0]) else 0)
+
+
+# --- Exportación STIX 2.1 ---------------------------------------------------------------------
+
+def sco(kind, contributing, **extra):
+    """Observable con el identificador determinista de la especificación: igual en cualquier herramienta."""
+    key = json.dumps(contributing, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return {"type": kind, "spec_version": "2.1", "id": f"{kind}--{uuid.uuid5(SCO_NAMESPACE, key)}",
+            **contributing, **extra}
+
+
+def refang(value):
+    value = re.sub(r"\[\.\]|\(\.\)|\[dot\]", ".", value.strip().strip("`").strip(), flags=re.I)
+    value = value.replace("[:]", ":").replace("[@]", "@").replace("[at]", "@")
+    return re.sub(r"^hxxp", "http", value, flags=re.I)
+
+
+def quote(value):
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def indicator_parts(kind, value):
+    """(observable, patrón) de una fila de la tabla de indicadores, o None si no se reconoce."""
+    kind = kind.strip().lower()
+    if kind in ("dominio", "domain", "subdominio", "fqdn", "host"):
+        value = value.lower().rstrip(".")
+        if re.fullmatch(r"(?:[\w-]{1,63}\.)+[\w-]{2,63}", value):
+            return sco("domain-name", {"value": value}), f"[domain-name:value = {quote(value)}]"
+    elif kind in ("ip", "ipv4", "ipv6", "dirección ip"):
+        try:
+            net = ipaddress.ip_network(value, strict=False) if "/" in value else ipaddress.ip_address(value)
+        except ValueError:
+            return None
+        return sco(f"ipv{net.version}-addr", {"value": str(net)}), f"[ipv{net.version}-addr:value = {quote(str(net))}]"
+    elif kind == "url":
+        if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9+.-]*://\S+", value):
+            return sco("url", {"value": value}), f"[url:value = {quote(value)}]"
+    elif kind in ("correo", "email", "e-mail"):
+        if re.fullmatch(r"[^\s@]+@[^\s@]+", value):
+            return sco("email-addr", {"value": value}), f"[email-addr:value = {quote(value)}]"
+    elif kind in ("hash", "fichero", "file", "md5", "sha1", "sha-1", "sha256", "sha-256"):
+        algorithm = {32: "MD5", 40: "SHA-1", 64: "SHA-256"}.get(len(value))
+        if algorithm and re.fullmatch(r"[0-9a-fA-F]+", value):
+            value = value.lower()
+            key = f"'{algorithm}'" if "-" in algorithm else algorithm
+            return sco("file", {"hashes": {algorithm: value}}), f"[file:hashes.{key} = {quote(value)}]"
+    return None
+
+
+def read_report(folder):
+    """Metadatos, resumen e indicadores del informe, que es donde los mantiene el analista."""
+    path = folder / REPORT
+    if not path.is_file():
+        die(f"falta {path}: de ahí salen el TLP y los indicadores")
+    text = re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S)
+    head = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    meta = dict(re.findall(r'(?m)^(\w+): *"?(.*?)"? *$', head.group(1))) if head else {}
+
+    def section(title):
+        m = re.search(rf"(?ms)^# +{title} *$\n(.*?)(?=^# |\Z)", text)
+        return m.group(1).strip() if m else ""
+
+    tlp = meta.get("tlp", "").strip().lower().removeprefix("tlp:").replace("white", "clear")
+    if tlp not in TLP:
+        die(f"TLP no válido en {path}: {meta.get('tlp', '(vacío)')!r}. No se exporta sin saber con quién se comparte")
+    rows = []
+    for line in section("Indicadores y técnicas").splitlines():
+        cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+        if len(cells) >= 2 and cells[1] and cells[0].lower() != "tipo" and not set(cells[0]) <= set("-: "):
+            rows.append((cells + ["", ""])[:4])
+    summary = section("Resumen ejecutivo").split("**Nivel de confianza:**")[0].strip()
+    if summary.startswith("Tres frases:"):  # texto de la plantilla sin rellenar
+        summary = ""
+    return tlp, summary, rows
+
+
+def build_stix(folder, case):
+    tlp, summary, rows = read_report(folder)
+    space = uuid.UUID(case["uuid"])
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    created = case["creado"].replace("Z", ".000Z")
+    marking = f"marking-definition--{TLP[tlp]}"
+    objects = {}
+
+    def add(obj):
+        objects.setdefault(obj["id"], obj)
+        return obj["id"]
+
+    # Identificadores estables por caso: al volver a exportar, la plataforma actualiza en vez de duplicar.
+    def sdo(kind, key, when=created, **props):
+        obj = {"type": kind, "spec_version": "2.1", "id": f"{kind}--{uuid.uuid5(space, f'{kind}:{key}')}",
+               "created": when, "modified": max(stamp, when), **author, **props}
+        return add({**obj, "object_marking_refs": [marking]})
+
+    author = {}
+    if case.get("autor"):
+        # Sin el espacio del caso: la organización es la misma en todos.
+        ident = f"identity--{uuid.uuid5(uuid.NAMESPACE_URL, 'cti-case:' + case['autor'])}"
+        add({"type": "identity", "spec_version": "2.1", "id": ident, "created": created, "modified": created,
+             "name": case["autor"], "identity_class": "organization"})
+        author = {"created_by_ref": ident}
+
+    refs, groups = [], {}
+    for row in {r["path"]: r for r in manifest(folder)}.values():
+        # Los ficheros de una captura web forman una sola observación.
+        parts = Path(row["path"]).parts
+        key = str(Path(*parts[:2])) if parts[0] == "capturas" and len(parts) > 2 else row["path"]
+        groups.setdefault(key, []).append(row)
+    for key, items in groups.items():
+        observed = []
+        for row in items:
+            observed.append(add(sco("file", {"hashes": {"SHA-256": row["sha256"]}, "name": Path(row["path"]).name},
+                                    size=int(row["size_bytes"]))))
+            if re.match(r"https?://", row.get("source") or ""):
+                observed.append(add(sco("url", {"value": row["source"]})))
+        times = sorted(row["timestamp_utc"].replace("Z", ".000Z") for row in items)
+        data = sdo("observed-data", key, times[0], first_observed=times[0], last_observed=times[-1],
+                   number_observed=1, object_refs=list(dict.fromkeys(observed)))
+        refs += [data, *objects[data]["object_refs"]]
+        texts = list(dict.fromkeys(row["note"] for row in items if row["note"]))
+        if texts:
+            refs.append(sdo("note", key, times[0], content="\n".join(texts), object_refs=[data]))
+    skipped = 0
+    for kind, raw, context, technique in rows:
+        value = refang(raw)
+        parts = indicator_parts(kind, value)
+        if not parts:
+            warn(f"indicador no reconocido, no se exporta: {kind} {raw}")
+            skipped += 1
+            continue
+        extra = {"description": context} if context else {}
+        ids = re.findall(r"\bT\d{4}(?:\.\d{3})?\b", technique)
+        if ids:
+            extra["external_references"] = [
+                {"source_name": "mitre-attack", "external_id": t,
+                 "url": f"https://attack.mitre.org/techniques/{t.replace('.', '/')}/"} for t in ids]
+        refs += [add(parts[0]), sdo("indicator", parts[1], name=value, pattern=parts[1], pattern_type="stix",
+                                    valid_from=created, **extra)]
+    if not refs:
+        die("no hay evidencias ni indicadores que exportar")
+    add({"type": "marking-definition", "spec_version": "2.1", "id": marking, "created": "2022-10-01T00:00:00.000Z",
+         "name": f"TLP:{tlp.upper()}",
+         "extensions": {TLP_EXTENSION: {"extension_type": "property-extension", "tlp_2_0": tlp}},
+         "x_opencti_definition_type": "TLP", "x_opencti_definition": f"TLP:{tlp.upper()}"})
+    sdo("report", "informe", name=case["titulo"], published=stamp, report_types=["threat-report"],
+        **({"description": summary} if summary else {}), object_refs=list(dict.fromkeys(refs)))
+    bundle = {"type": "bundle", "id": f"bundle--{uuid.uuid4()}", "objects": list(objects.values())}
+    return bundle, tlp, len(groups), len(rows) - skipped
+
+
+def cmd_export(args):
+    name, opts = parse(args, {"-o": True, "--stix": False})
+    folder, case = find(name)
+    if "-o" in opts:
+        dest = Path(opts["-o"])
+    else:
+        require_open(folder, case)  # escribir dentro de un caso cerrado invalidaría su sello
+        dest = folder / "informe" / f"{folder.name}.stix.json"
+    bundle, tlp, evidence, indicators = build_stix(folder, case)
+    dest.write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n")
+    print(f"STIX 2.1: {dest}")
+    print(f"TLP:{tlp.upper()}, {evidence} evidencias y {indicators} indicadores. Incluye las notas de las evidencias, "
+          "las URL y el resumen: revísalo antes de compartirlo.")
+
+
+# --- Cierre y entrega -------------------------------------------------------------------------
+
+def ots_stamp(path):
+    if os.environ.get("CTI_NO_OTS") == "1" or not shutil.which("ots"):
+        return False
+    Path(f"{path}.ots").unlink(missing_ok=True)
+    r = subprocess.run(["ots", "stamp", str(path)], capture_output=True)
+    return r.returncode == 0 and Path(f"{path}.ots").is_file()
+
+
+def cmd_close(args):
+    name, opts = parse(args, {"--con-notas": False})
+    folder, case = find(name)
+    require_open(folder, case)
+    if check(folder):
+        die("el caso no se cierra: hay evidencias que faltan o han cambiado", 2)
+    files, registered = [], {row["path"] for row in manifest(folder)}
+    for path in sorted(folder.rglob("*")):
+        rel = path.relative_to(folder)
+        if path.is_symlink():
+            warn(f"enlace simbólico fuera de la entrega: {rel}")
+        elif path.is_file() and str(rel) not in (SUMS, f"{SUMS}.ots", "caso.json"):
+            if rel.parts[0] != "notas" or "--con-notas" in opts or str(rel) in registered:
+                files.append(rel)
+    # La lista cubre el manifiesto y todo lo demás: sellarla sella el caso entero.
+    sums = folder / SUMS
+    sums.write_text("".join(f"{sha256(folder / rel)}  {rel}\n" for rel in files))
+    sealed = ots_stamp(sums)
+    extra = [Path(SUMS)] + ([Path(f"{SUMS}.ots")] if sealed else [])
+    DELIVERIES.mkdir(mode=0o700, exist_ok=True)
+    dest = DELIVERIES / f"{folder.name}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.zip"
+    partial = dest.with_suffix(".parcial")
+    with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
+        for rel in files + extra:
+            z.write(folder / rel, f"{folder.name}/{rel}")
+    partial.replace(dest)
+    digest = sha256(dest)
+    dest.with_name(dest.name + ".sha256").write_text(f"{digest}  {dest.name}\n")
+    case["estado"] = "cerrado"
+    save(folder, case, f"cerrado, entrega {dest.name} sha256 {digest}")
+    if active() == folder.name:
+        set_active("")
+    print(f"Caso {folder.name} cerrado")
+    print(f"Entrega : {dest}")
+    print(f"SHA-256 : {digest}")
+    print(f"Sello   : {'OpenTimestamps (' + SUMS + '.ots); tarda unas horas en confirmarse' if sealed else 'NO'}")
+    if not sealed and os.environ.get("CTI_NO_OTS") != "1":
+        warn(f"sin sello de tiempo externo (¿sin red?). Con red: cti-case reopen {folder.name} y vuelve a cerrarlo.")
+    if "--con-notas" not in opts:
+        print("Las notas de trabajo no van en la entrega (--con-notas las incluye).")
+    print("El manifiesto lleva tu usuario y el nombre del equipo. El ZIP no va cifrado: para enviarlo, cífralo (age -p).")
+
+
+def cmd_reopen(args):
+    name, _ = parse(args, {})
+    if not name:
+        die("indica el caso que quieres reabrir")
+    folder, case = find(name)
+    if case["estado"] == "abierto":
+        die(f"el caso {name} ya está abierto")
+    case["estado"] = "abierto"
+    save(folder, case, "reabierto")
+    set_active(name)
+    print(f"Caso {name} reabierto y activo. La entrega anterior se conserva en {DELIVERIES}")
+
+
+# --- Argumentos -------------------------------------------------------------------------------
+
+def parse(args, allowed, positional=True):
+    """(caso, opciones). allowed: opción -> si lleva valor."""
+    name, opts, rest = "", {}, list(args)
+    while rest:
+        arg = rest.pop(0)
+        key, eq, value = arg.partition("=")
+        if key in allowed:
+            if allowed[key] and not eq:
+                value = rest.pop(0) if rest else die(f"falta el valor de {key}")
+            opts[key] = value
+        elif arg.startswith("-") or name or not positional:
+            die(f"argumento no reconocido: {arg} (cti-case --help)")
+        else:
+            name = arg
+    return name, opts
+
+
+COMMANDS = {"new": cmd_new, "use": cmd_use, "list": cmd_list, "verify": cmd_verify, "export": cmd_export,
+            "close": cmd_close, "reopen": cmd_reopen}
+
+if __name__ == "__main__":
+    argv = sys.argv[1:]
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        sys.exit(0 if argv else 1)
+    if argv[0] not in COMMANDS:
+        die(f"orden desconocida: {argv[0]} (cti-case --help)")
+    COMMANDS[argv[0]](argv[1:])

@@ -21,11 +21,13 @@ if [ "${1:-}" != --dentro ]; then
     trap 'docker rm -fv $CT >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
     trap 'exit 130' INT TERM
     for f in etc/containers etc/systemd/system/user@.service.d etc/nftables.conf usr/local/bin/cti-netprofile \
-        usr/local/bin/cti-stack; do
+        usr/local/bin/cti-stack usr/local/bin/cti-case usr/local/bin/cti-evidence usr/local/bin/cti-report \
+        opt/cti/templates; do
         mkdir -p "$work/files/$(dirname "$f")"
         cp -R "$INC/$f" "$work/files/$f"
     done
     cp "$0" "$work/files/prueba.sh"
+    cp tests/opencti-import.py "$work/files/"
     # El sistema avisa por /listo cuando la sesión del usuario está en marcha. Entrar antes con "docker exec"
     # dejaría un proceso en la raíz de cgroups e impediría a systemd repartir los controladores.
     mkdir "$work/listo"
@@ -80,6 +82,14 @@ DOCKER
     fi
     user podman ps --format '{{.Names}}: {{.Status}}'
     docker exec "$CT" sh -c 'grep -E "MemTotal|MemAvail" /proc/meminfo; du -sh /home/analista/.local' || true
+    if [ "$STACK" = opencti ]; then
+        docker exec "$CT" sh -c 'apt-get install -y -qq python3-venv libmagic1 >/dev/null 2>&1'
+        user sh -ec 'python3 -m venv ~/v && ~/v/bin/pip -q install pycti
+            cti-case new prueba --titulo "Caso de prueba" --tlp amber+strict --autor "Equipo CTI" && cd ~/Casos/prueba
+            echo muestra > ~/muestra.txt && CTI_NO_OTS=1 cti-evidence ~/muestra.txt "Fichero recogido"
+            sed -i "s/^| dominio | |.*/| dominio | malo[.]ejemplo[.]es | phishing | T1566.002 |/" informe/informe-inteligencia.md
+            cti-case export && ~/v/bin/python /opencti-import.py informe/prueba.stix.json'
+    fi
     user cti-stack down "$STACK"
     user cti-stack list | grep -E "^$STACK +parada"
     # Los datos sobreviven a una parada

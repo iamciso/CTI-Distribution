@@ -33,6 +33,7 @@ riesgos que la distribución debe reducir:
 | 4 | Zona sucia `cti-dirty`: los ficheros recolectados se abren (o se analizan) como copia en un entorno Firejail desechable sin red, sin el home real, sin medios extraíbles ni capacidades | `usr/local/bin/cti-dirty`, `etc/firejail/cti-dirty.profile` |
 | 4 | Medios extraíbles montados con `noexec,nosuid,nodev` | `etc/udisks2/mount_options.conf` |
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
+| 6 | `cti-case`: manifiesto por caso, comprobación de hashes y entrega sellada que el destinatario puede verificar | `usr/local/bin/cti-case` |
 | 6 | `cti-evidence`: SHA-256, marca UTC, analista, nota, captura de páginas (PNG, PDF, HTML, WARC) y sello OpenTimestamps | `usr/local/bin/cti-evidence` |
 | 4, 5 | Hardening de la estación: sysctl restrictivo, auditd con reglas base, actualizaciones de seguridad automáticas, AppArmor, Secure Boot con shim firmado | `etc/sysctl.d`, `etc/audit/rules.d`, hook `0300`, `auto/config` |
 | 4 | USBGuard instalado pero apagado: su política generada en el build está vacía y bloquearía teclados y discos USB. Activar con `sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemctl enable --now usbguard usbguard-dbus` | hook `0300` |

@@ -32,6 +32,9 @@ Tres frases: qué ha pasado, a quién afecta y qué se recomienda. Sin jerga.
 
 # Indicadores y técnicas
 
+<!-- cti-case export convierte esta tabla en indicadores STIX. Tipos: dominio, ip, url, correo y hash.
+     Se admiten valores desactivados: hxxps://ejemplo[.]es -->
+
 | Tipo | Valor | Contexto | Técnica ATT&CK |
 |------|-------|----------|----------------|
 | dominio | | | T1566.002 |
@@ -48,5 +51,5 @@ Hipótesis consideradas (matriz ACH adjunta si procede), evidencia a favor y en 
 
 # Anexos
 
-- Manifiesto de evidencias (`~/Evidence/manifest.csv`).
+- Manifiesto de evidencias (`manifiesto.csv` del caso).
 - Fuentes consultadas y fecha de acceso.

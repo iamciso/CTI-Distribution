@@ -1,4 +1,4 @@
-.PHONY: build clean check check-netprofile check-docker-firewall check-podman check-dns-encrypted check-timesync check-boot-silence check-persona check-dirty lint
+.PHONY: build clean check check-netprofile check-docker-firewall check-podman check-dns-encrypted check-timesync check-boot-silence check-persona check-case check-dirty lint
 
 build:
 	cd live-build && sudo lb build   # auto/build guarda build.log y devuelve el código de lb build
@@ -30,11 +30,14 @@ check-boot-silence:
 check-persona:
 	tests/check-persona.sh
 
+check-case:
+	tests/check-case.sh
+
 check-dirty:
 	tests/check-dirty.sh
 
 lint:
 	shellcheck live-build/auto/* live-build/config/hooks/normal/*.hook.chroot \
 	  live-build/config/includes.chroot/opt/cti/lib/*.sh live-build/config/includes.chroot/opt/cti/firefox/*.sh \
-	  live-build/config/includes.chroot/usr/local/bin/* \
+	  $(filter-out %/cti-case,$(wildcard live-build/config/includes.chroot/usr/local/bin/*)) \
 	  live-build/config/includes.chroot/etc/skel/.local/share/nautilus/scripts/* tests/*.sh tools/release/*.sh

@@ -46,8 +46,8 @@
 
 - [x] Menú organizado por categorías (Reconocimiento, Personas, Ficheros, CTI, OPSEC, Evidencias,
       Plataformas) generado desde `tools.tsv`; escritorio GNOME con aspecto limpio.
-- [ ] Plantillas de caso: estructura de carpetas, informe Markdown con pandoc, matriz ACH, escala Admiralty.
-- [ ] `cti-evidence` con sellado de tiempo externo (OpenTimestamps) y exportación a STIX.
+- [x] `cti-case`: estructura de caso, informe con escala Admiralty, matriz ACH, exportación a STIX y entrega
+      sellada con OpenTimestamps (#8).
 - [ ] Notas: evaluar Obsidian/Joplin vía Flatpak.
 - [ ] Manual de usuario en `docs/` y sitio web del proyecto.
 

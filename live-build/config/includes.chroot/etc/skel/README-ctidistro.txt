@@ -11,12 +11,14 @@ Antes de investigar:
   sudo systemctl start tor   Tor SOCKS 9050 para proxychains4/torsocks sin cambiar de perfil.
 
 Durante la investigacion:
+  cti-case new NOMBRE                Carpeta del caso, activa para cti-evidence y cti-report.
+  cti-case export / close            Paquete STIX para OpenCTI o MISP / ZIP de entrega sellado.
   cti-persona new NOMBRE --net vpn   Identidad ficticia: Firefox, boveda y diario propios.
   cti-persona open NOMBRE            Solo abre si el perfil de red activo es el suyo.
   cti-dirty triage FICHERO           Analisis sin red de un fichero recolectado.
   cti-dirty open FICHERO             Abrir una copia sin red ni acceso a tu home (o Nautilus >
                                      clic derecho > Scripts > Abrir en zona sucia).
-  cti-evidence <fichero> "nota"   Hashea y registra el fichero en ~/Evidence/manifest.csv
+  cti-evidence <fichero> "nota"   Hashea y registra el fichero en el caso activo (o en ~/Evidence)
   Firefox incluye Multi-Account Containers para separaciones ligeras.
 
 Plataformas (en contenedores, con tu usuario y sin sudo):

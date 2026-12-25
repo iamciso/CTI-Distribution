@@ -100,6 +100,7 @@ analista de ciberinteligencia con enfoque de gobernanza (no ofensivo):
 | Auditoría defensiva | Lynis, OpenSCAP (guías SSG), `testssl.sh`, `ssh-audit`, `checkdmarc`, `dnsviz`; `cti-selfaudit` contra la propia estación |
 | Vulnerabilidades y SBOM | Trivy, Grype, Syft, osv-scanner, cve-bin-tool, calculadora CVSS; catálogos KEV, EPSS, CWE, CAPEC con `cti-feeds` |
 | Análisis de inteligencia | Plantillas ACH, escala Admiralty, niveles de confianza, TLP/PAP; `unfurl`, VisiData, lnav, JupyterLab |
+| Casos | `cti-case`: carpeta y manifiesto por investigación, exportación STIX 2.1 a OpenCTI y MISP, entrega en ZIP con hashes y sello de tiempo |
 | Evidencias con valor probatorio | `cti-evidence url` (PNG, PDF, HTML, WARC), sello de tiempo OpenTimestamps, warcio |
 | Incidentes y casos | DFIR-IRIS, Timesketch, playbooks NIST SP 800-61; GoPhish para concienciación |
 | Identidades ficticias | `cti-persona`: Firefox endurecido, red obligatoria, bóveda KeePassXC y diario de uso por identidad |
@@ -107,7 +108,7 @@ analista de ciberinteligencia con enfoque de gobernanza (no ofensivo):
 | OPSEC de red | `cti-netprofile`: perfiles direct / vpn / tor con kill switch en nftables y torificación transparente con instancia de Tor dedicada; `cti-netcheck` para verificar; arranque sin tráfico propio |
 | Estación endurecida | Secure Boot, sysctl, auditd, actualizaciones automáticas, AppArmor, instalador Calamares con cifrado |
 
-Comandos propios: `cti-netprofile`, `cti-netcheck`, `cti-timesync`, `cti-persona`, `cti-dirty`, `cti-evidence`, `cti-keys`, `cti-feeds`, `cti-report`, `cti-selfaudit`,
+Comandos propios: `cti-netprofile`, `cti-netcheck`, `cti-timesync`, `cti-persona`, `cti-dirty`, `cti-case`, `cti-evidence`, `cti-keys`, `cti-feeds`, `cti-report`, `cti-selfaudit`,
 `cti-update`, `cti-extras`, `cti-smoke-test`, `cti-run`.
 
 ## Documentación

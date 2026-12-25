@@ -92,6 +92,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: tests/check-persona.sh
 
+  check-case:
+    name: Prueba funcional de cti-case y STIX
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv ca-certificates >/dev/null
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip -q install stix2 misp-stix
+      - run: tests/check-case.sh
+        env:
+          CTI_TEST_PYTHON: /tmp/v/bin/python
+
   check-dirty:
     name: Prueba de cti-dirty (sin Firejail)
     runs-on: ubuntu-latest

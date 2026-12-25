@@ -72,7 +72,7 @@ herramientas por funcionalidad, al estilo de Kali:
 | 3. Ficheros, medios y metadatos | ExifTool, mat2, OCR, triaje de PDF y Office, carving, esteganografía, códigos QR |
 | 4. Análisis CTI | YARA, capa, Sigma, ATT&CK, IOCs, VirusTotal, GreyNoise, secretos en repositorios, JupyterLab |
 | 5. OPSEC y anonimato | Tor Browser, OnionShare, OpenSnitch, KeePassXC, discos cifrados, BleachBit, Firejail |
-| 6. Evidencias e informes | `cti-evidence`, `cti-report`, CherryTree, LibreOffice, Thunderbird, warcio, OpenTimestamps |
+| 6. Evidencias e informes | `cti-case`, `cti-evidence`, `cti-report`, CherryTree, LibreOffice, Thunderbird, warcio, OpenTimestamps |
 | 7. Plataformas | OpenCTI, MISP, ATT&CK Navigator, SpiderFoot, CISO Assistant, DFIR-IRIS, Timesketch, GoPhish y Miniflux (en contenedores) |
 | 8. Gobernanza y cumplimiento | Lynis, OpenSCAP, testssl, ssh-audit, checkdmarc, OSCAL, Trivy, Grype, Syft, instalador |
 
@@ -85,12 +85,14 @@ seguido de `sudo dconf update`.
 
 ### 4.1 Investigación OSINT con cadena de custodia
 
-1. Crea la carpeta del caso y registra los requisitos de información (plantilla `informe-inteligencia`):
+1. Crea el caso y anota los requisitos de información en `informe/informe-inteligencia.md`:
 
    ```bash
-   mkdir -p ~/Casos/2026-09-caso-ejemplo && cd ~/Casos/2026-09-caso-ejemplo
-   cti-report new informe-inteligencia
+   cti-case new 2026-09-ejemplo --titulo "Suplantación de ejemplo.es" --tlp amber
    ```
+
+   Queda activo: lo que registres con `cti-evidence` y los documentos de `cti-report new` van a
+   `~/Casos/2026-09-ejemplo`. `cti-case use OTRO` cambia de caso y `cti-case list` los muestra.
 
 2. Elige el perfil de red y compruébalo: `sudo cti-netprofile vpn` o `sudo cti-netprofile tor` y
    después `cti-netcheck` (debe mostrar la IP del túnel o `Tor: SI`). Si el túnel cae, el kill switch
@@ -128,17 +130,36 @@ seguido de `sudo dconf update`.
    ```bash
    cti-evidence url https://ejemplo.es/pagina "Perfil público del objetivo"
    cti-evidence captura.png "Captura manual"
-   cti-evidence verify ~/Evidence/20260906-120000-ejemplo.es/page.pdf
+   cti-case verify                      # comprueba todas las evidencias del caso
    ```
 
-   El manifiesto acumulado está en `~/Evidence/manifest.csv`.
-6. Limpia los metadatos de todo lo que vayas a compartir (`mat2 fichero`).
-7. Redacta el informe con la plantilla (escala Admiralty para las fuentes, niveles de confianza,
-   etiqueta TLP) y genera el PDF:
+   Los ficheros de fuera del caso se copian a `evidencias/` y el original no se toca. El registro es
+   `manifiesto.csv`. Sin caso activo, todo se acumula en `~/Evidence/manifest.csv`.
+6. Limpia los metadatos de lo que vayas a publicar (`mat2 fichero`), siempre sobre una copia: modificar una
+   evidencia registrada invalida su hash.
+7. Rellena el informe del caso (escala Admiralty para las fuentes, niveles de confianza, etiqueta TLP) y
+   genera el PDF. La tabla *Indicadores y técnicas* admite dominios, IP, URL, correos y hashes, también
+   desactivados (`hxxps://malo[.]es`):
 
    ```bash
-   cti-report build 2026-09-06-informe-inteligencia.md
+   cti-report build                     # PDF del informe del caso activo
+   cti-case export                      # informe/2026-09-ejemplo.stix.json
    ```
+
+   El paquete STIX 2.1 contiene las evidencias, los indicadores y el resumen, marcados con el TLP del informe.
+   No lleva tu usuario ni el nombre del equipo, pero sí las notas que pusiste a cada evidencia: revísalo antes
+   de compartirlo. En OpenCTI se importa desde *Data > Import*; en MISP, con *Import from… > STIX 2*. Volver a
+   exportar e importar actualiza los mismos objetos en OpenCTI, sin duplicarlos.
+8. Cierra el caso:
+
+   ```bash
+   cti-case close                       # ~/Casos/entregas/2026-09-ejemplo-FECHA.zip y su .sha256
+   ```
+
+   No se cierra si falta o ha cambiado alguna evidencia. Los hashes de toda la entrega (`SHA256SUMS`) se sellan
+   con OpenTimestamps, así que hace falta red. Quien la reciba la comprueba con `sha256sum -c SHA256SUMS`. Las
+   notas de trabajo quedan fuera salvo con `--con-notas`, y el ZIP no va cifrado: para enviarlo,
+   `age -p entrega.zip > entrega.zip.age`. `cti-case reopen` permite seguir trabajando en él.
 
 ### 4.2 Panorama de amenazas o perfil de actor
 
