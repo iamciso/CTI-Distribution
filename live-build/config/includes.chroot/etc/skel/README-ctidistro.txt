@@ -5,6 +5,7 @@ Antes de investigar:
   sudo cti-netprofile vpn    Kill switch: solo sale trafico por la VPN (conectala antes).
   sudo cti-netprofile tor    Todo el TCP y el DNS por Tor; UDP, ICMP e IPv6 bloqueados.
   sudo cti-netprofile direct Volver a la normalidad (estado tras cada arranque).
+  sudo cti-netprofile direct --dns-encrypted   Salida directa con el DNS cifrado.
   cti-netcheck               Comprueba perfil, IP publica, Tor, DNS y MAC.
   sudo systemctl start tor   Tor SOCKS 9050 para proxychains4/torsocks sin cambiar de perfil.
 

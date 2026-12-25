@@ -1,0 +1,39 @@
+# DNS cifrado de "cti-netprofile direct --dns-encrypted" (servicio cti-dnscrypt.service).
+# Va aparte de dnscrypt-proxy.toml, que es del paquete de Debian, para no chocar con sus actualizaciones.
+
+listen_addresses = ['127.0.2.1:53']
+
+# Resolvedores sin registro y SIN filtrado: los que bloquean dominios maliciosos (Quad9 normal, 9.9.9.9)
+# responden "no existe" precisamente a la infraestructura que investiga un analista de amenazas.
+# Los servidores van fijados con su IP en [static]: no se descarga ninguna lista ni hace falta una
+# consulta DNS en claro para arrancar.
+server_names = ['quad9-sin-filtro', 'mullvad-sin-filtro']
+# Usa siempre el más rápido; el otro queda de reserva. Así no ven los dos todas las consultas.
+lb_strategy = 'first'
+
+doh_servers = true
+dnscrypt_servers = false
+ipv4_servers = true
+ipv6_servers = false
+tls_disable_session_tickets = true
+
+# Nada de consultas en claro: ni el DNS de la red ni la sonda de conectividad.
+ignore_system_dns = true
+netprobe_timeout = 0
+bootstrap_resolvers = ['9.9.9.10:53']   # obligatorio, pero no se usa: los servidores llevan su IP
+
+# Los nombres de la red local (router, *.lan, *.local) no se envían al proveedor.
+block_unqualified = true
+block_undelegated = true
+
+# Caché solo en memoria y sin registro de consultas.
+cache = true
+log_level = 2
+
+[static]
+  # https://dns10.quad9.net/dns-query (9.9.9.10)
+  [static.'quad9-sin-filtro']
+  stamp = 'sdns://AgYAAAAAAAAACDkuOS45LjEwAA9kbnMxMC5xdWFkOS5uZXQKL2Rucy1xdWVyeQ'
+  # https://dns.mullvad.net/dns-query (194.242.2.2), valida DNSSEC
+  [static.'mullvad-sin-filtro']
+  stamp = 'sdns://AgcAAAAAAAAACzE5NC4yNDIuMi4yAA9kbnMubXVsbHZhZC5uZXQKL2Rucy1xdWVyeQ'

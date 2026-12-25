@@ -3,7 +3,10 @@
 #
 # Uso: sudo cti-netprofile <orden> [opciones]
 #   status                     Perfil activo, tablas nftables, túnel, Tor y DNS.
-#   direct                     Sin restricciones de salida (solo el cortafuegos base).
+#   direct [--dns-encrypted]   Sin restricciones de salida (solo el cortafuegos base).
+#                              --dns-encrypted: el sistema resuelve por DNS cifrado (DoH, sin
+#                              registro ni filtrado) en lugar del DNS de la red. En vpn y tor no
+#                              se usa: allí el DNS va por el túnel o por Tor.
 #   vpn [--iface IF] [--endpoint IP[:PUERTO]]...
 #                              Solo sale tráfico por el túnel WireGuard/OpenVPN y hacia su
 #                              extremo. Si el túnel cae, nada sale (kill switch). El extremo se
@@ -25,7 +28,11 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 STATE_DIR=/run/cti-netprofile
 PROFILE_FILE=$STATE_DIR/profile
 RESOLV_BACKUP=$STATE_DIR/resolv.conf.orig
-NM_DROPIN=/etc/NetworkManager/conf.d/90-cti-netprofile-tor.conf
+DNS_FILE=$STATE_DIR/dns
+# En /run para que, como el perfil, no sobreviva al reinicio (en un sistema instalado dejaría sin DNS).
+NM_DROPIN=/run/NetworkManager/conf.d/90-cti-netprofile.conf
+DNSCRYPT_SERVICE=cti-dnscrypt
+DNSCRYPT_ADDR=127.0.2.1
 KS_TABLE="inet ctidistro_killswitch"
 TOR_TABLE="ip ctidistro_tor"
 TOR_INSTANCE=ctidistro
@@ -38,6 +45,7 @@ ENDPOINTS=""
 EP4=""
 EP6=""
 TOR_UID=""
+DNS_ENCRYPTED=no
 
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; }
 die() { echo "cti-netprofile: $*" >&2; exit 1; }
@@ -62,6 +70,7 @@ parse_opts() {
             --iface) [ $# -ge 2 ] || die "--iface requiere un valor"; VPN_IFACE=$2; shift ;;
             --endpoint) [ $# -ge 2 ] || die "--endpoint requiere un valor"; ENDPOINTS="$ENDPOINTS $(strip_port "$2")"; shift ;;
             --tor-uid) [ $# -ge 2 ] || die "--tor-uid requiere un valor"; TOR_UID=$2; shift ;;
+            --dns-encrypted) DNS_ENCRYPTED=yes ;;
             -h|--help) usage; exit 0 ;;
             *) die "opción desconocida: $1 (usa --help)" ;;
         esac
@@ -248,15 +257,36 @@ reload_nm() {
     nmcli general reload >/dev/null 2>&1 || systemctl reload NetworkManager 2>/dev/null || true
 }
 
-dns_to_tor() {
-    mkdir -p "$STATE_DIR"
+# Deja un resolvedor local como único DNS del sistema. $1 = dirección, $2 = explicación.
+dns_to_local() {
+    mkdir -p "$STATE_DIR" "$(dirname "$NM_DROPIN")"
     if [ ! -e "$RESOLV_BACKUP" ] && [ -e /etc/resolv.conf ]; then
         cp -P /etc/resolv.conf "$RESOLV_BACKUP"
     fi
-    printf '# Generado por cti-netprofile tor: el DNS lo resuelve Tor, NetworkManager no toca resolv.conf\n[main]\ndns=none\nrc-manager=unmanaged\n' > "$NM_DROPIN"
+    printf '# Generado por cti-netprofile: NetworkManager no toca resolv.conf\n[main]\ndns=none\nrc-manager=unmanaged\n' > "$NM_DROPIN"
     reload_nm
     rm -f /etc/resolv.conf
-    printf '# cti-netprofile tor: las consultas a 127.0.0.1:53 se redirigen al DNSPort de Tor\nnameserver 127.0.0.1\n' > /etc/resolv.conf
+    printf '# cti-netprofile: %s\nnameserver %s\n' "$2" "$1" > /etc/resolv.conf
+}
+
+stop_dnscrypt() {
+    rm -f "$DNS_FILE"
+    if systemctl is-active -q "$DNSCRYPT_SERVICE" 2>/dev/null; then systemctl stop "$DNSCRYPT_SERVICE"; fi
+}
+
+# Si el DNS cifrado no responde no se vuelve al DNS de la red: sería una fuga silenciosa.
+start_dnscrypt() {
+    dns_to_local "$DNSCRYPT_ADDR" "DNS cifrado (servicio $DNSCRYPT_SERVICE)"
+    echo encrypted > "$DNS_FILE"
+    systemctl restart "$DNSCRYPT_SERVICE" || true
+    i=0
+    while [ $i -lt 5 ]; do
+        if dig +short +time=2 +tries=1 "@$DNSCRYPT_ADDR" quad9.net A 2>/dev/null | grep -Eq '^[0-9.]+$'; then
+            return 0
+        fi
+        i=$((i + 1)); sleep 1
+    done
+    return 1
 }
 
 restore_dns() {
@@ -287,6 +317,17 @@ wait_tor() {
 profile_direct() {
     apply_ruleset render_direct direct
     stop_tor_instance
+    if [ "$DNS_ENCRYPTED" = yes ]; then
+        flush_conntrack
+        save_profile direct
+        start_dnscrypt || die "el DNS cifrado no responde y se deja sin DNS para no usar el de la red en claro.
+  ¿Hay conexión? ¿Un portal cautivo o la red bloquean 9.9.9.10 y 194.242.2.2? Registro: journalctl -u $DNSCRYPT_SERVICE
+  Para volver al DNS normal: sudo cti-netprofile direct"
+        echo "Perfil direct activo con DNS cifrado: la red ya no ve los nombres que consulta el sistema."
+        echo "Sigue viendo las IP a las que conectas, y tu IP es la real. Los nombres locales no se resuelven."
+        return 0
+    fi
+    stop_dnscrypt
     restore_dns
     flush_conntrack
     save_profile direct
@@ -298,6 +339,7 @@ profile_vpn() {
     detect_endpoints
     apply_ruleset render_vpn vpn
     stop_tor_instance
+    stop_dnscrypt
     restore_dns
     flush_conntrack
     save_profile vpn
@@ -312,7 +354,8 @@ profile_tor() {
         || die "no existe el usuario $TOR_USER: falta la instancia de Tor (sudo tor-instance-create $TOR_INSTANCE)"
     systemctl start "tor@$TOR_INSTANCE" || die "no se pudo arrancar tor@$TOR_INSTANCE"
     apply_ruleset render_tor tor
-    dns_to_tor
+    stop_dnscrypt
+    dns_to_local 127.0.0.1 "las consultas a 127.0.0.1:53 se redirigen al DNSPort de Tor"
     flush_conntrack
     save_profile tor
     wait_tor
@@ -329,6 +372,11 @@ status() {
     # shellcheck disable=SC2086
     if nft list table $TOR_TABLE >/dev/null 2>&1; then echo "Redirección Tor : activa"; else echo "Redirección Tor : inactiva"; fi
     echo "Instancia Tor   : $(systemctl is-active "tor@$TOR_INSTANCE" 2>/dev/null || true)"
+    if [ "$(cat "$DNS_FILE" 2>/dev/null)" = encrypted ]; then
+        echo "DNS cifrado     : $(systemctl is-active "$DNSCRYPT_SERVICE" 2>/dev/null || true)"
+    else
+        echo "DNS cifrado     : no"
+    fi
     tunnels=$( (ip -o link show type wireguard 2>/dev/null; ip -o link show up 2>/dev/null | grep -E '^[0-9]+: (tun|tap|ppp)') \
         | awk -F': ' '{ print $2 }' | sed 's/@.*//' | paste -sd' ' -)
     echo "Túneles         : ${tunnels:-ninguno}"
@@ -339,6 +387,9 @@ status() {
 
 cmd=${1:-}
 [ $# -gt 0 ] && shift
+case "$cmd" in
+    vpn|tor) case " $* " in *" --dns-encrypted "*) die "--dns-encrypted solo vale con direct: en $cmd el DNS ya va por el túnel o por Tor" ;; esac ;;
+esac
 case "$cmd" in
     status) need_root status; parse_opts "$@"; status ;;
     direct) need_root direct; parse_opts "$@"; profile_direct ;;

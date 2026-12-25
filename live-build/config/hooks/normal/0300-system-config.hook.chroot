@@ -10,7 +10,9 @@ systemctl disable tor || true
 systemctl disable docker || true
 systemctl disable containerd || true
 systemctl disable clamav-freshclam || true
-systemctl disable dnscrypt-proxy || true
+# dnscrypt-proxy trae tres unidades: si queda activada la de resolvconf, arrastra el socket en cada
+# arranque. El DNS cifrado de la distribución es cti-dnscrypt.service, que gestiona cti-netprofile.
+systemctl disable dnscrypt-proxy.service dnscrypt-proxy.socket dnscrypt-proxy-resolvconf.service || true
 # OpenSnitch reescribe reglas de nftables al arrancar (intercepta DNS con nfqueue); se activa
 # a demanda: sudo systemctl start opensnitch
 systemctl disable opensnitch || true

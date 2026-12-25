@@ -209,7 +209,8 @@ cti-extras                 # Obsidian, Logseq, Signal, Element, draw.io, Zotero 
 
 Tor, Docker, OpenSnitch, ClamAV (freshclam), dnscrypt-proxy y USBGuard están instalados pero
 apagados; el analista los activa de forma consciente. La instancia `tor@ctidistro` la gestiona
-`cti-netprofile tor` y no debe arrancarse a mano.
+`cti-netprofile tor` y no debe arrancarse a mano; el DNS cifrado se activa con
+`sudo cti-netprofile direct --dns-encrypted`, no arrancando dnscrypt-proxy.
 
 ```bash
 sudo systemctl start tor                  # SOCKS 9050 para proxychains4/torsocks sin cambiar de perfil
@@ -235,6 +236,7 @@ sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enabl
 | Una aplicación no arranca en la zona sucia | `cti-dirty selftest` comprueba el aislamiento; `cti-dirty open --dry-run FICHERO` muestra la orden exacta de Firejail para probarla a mano |
 | No puedo ejecutar un programa desde un USB | Es intencionado (`noexec`): cópialo al disco y analízalo con `cti-dirty triage` antes de nada |
 | Sin red tras `cti-netprofile vpn` | Es el kill switch: el túnel no está arriba o la VPN no entrega DNS; `sudo cti-netprofile status`, reconecta la VPN y vuelve a aplicar el perfil, o `sudo cti-netprofile direct` |
+| Sin DNS tras `cti-netprofile direct --dns-encrypted` | La red bloquea los resolvedores cifrados o hay un portal cautivo: `sudo cti-netprofile direct`, inicia sesión en el portal y vuelve a activarlo |
 | Un contenedor Docker no tiene Internet | En el perfil `tor` es intencionado; en `vpn` solo sale por el túnel. Si la plataforma necesita Internet, usa `vpn` o `direct` |
 | Otro equipo de la red no ve una plataforma publicada en Docker | Es intencionado: el cortafuegos solo permite abrirlas desde el propio equipo (`127.0.0.1`) |
 | `cti-netprofile tor` tarda o `cti-netcheck` no dice `Tor: SI` | Tor aún se está conectando: `journalctl -u tor@ctidistro -f`; en redes que bloquean Tor hacen falta puentes (`Bridge` en `/etc/tor/instances/ctidistro/torrc`) |

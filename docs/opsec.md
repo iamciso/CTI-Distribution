@@ -21,6 +21,7 @@ riesgos que la distribución debe reducir:
 |---|---|---|
 | 1, 3 | MAC aleatoria por conexión y en escaneo Wi-Fi | `etc/NetworkManager/conf.d/99-mac-randomization.conf` |
 | 1, 3 | Firefox sin telemetría, sin cuenta, DoH, protección de rastreo, uBlock | `etc/firefox-esr/policies/policies.json` |
+| 1, 3 | DNS cifrado del sistema con un comando: `cti-netprofile direct --dns-encrypted` | `etc/dnscrypt-proxy/ctidistro.toml`, `etc/systemd/system/cti-dnscrypt.service` |
 | 3 | nftables: todo lo entrante cerrado | `etc/nftables.conf` |
 | 3 | Tor, Docker/containerd, freshclam, dnscrypt y OpenSnitch instalados pero apagados | hook `0300` |
 | 1, 3 | `cti-netprofile`: perfiles de red con kill switch en nftables. `vpn` solo deja salir tráfico por el túnel y hacia su extremo; `tor` torifica de forma transparente TCP y DNS con una instancia de Tor dedicada y bloquea UDP, ICMP e IPv6 | `usr/local/bin/cti-netprofile`, `opt/cti/netprofile/torrc` |
@@ -55,6 +56,7 @@ sudo cti-netprofile tor            # arranca tor@ctidistro, redirige y apunta /e
 sudo cti-netprofile status
 cti-netcheck                       # verificación independiente: IP pública, "Tor: SI/NO", resolvedor visible
 sudo cti-netprofile direct         # restaura DNS y conectividad
+sudo cti-netprofile direct --dns-encrypted   # salida directa, pero con el DNS del sistema cifrado
 sudo cti-netprofile render tor     # imprime las reglas sin aplicarlas (auditoría; la CI las valida con nft -c)
 ```
 
@@ -65,6 +67,16 @@ Decisiones de diseño:
 - **DNS.** En `tor`, NetworkManager deja de gestionar `/etc/resolv.conf` (drop-in `dns=none`) y el fichero
   apunta a `127.0.0.1`; la redirección nftables lleva el puerto 53 al DNSPort de Tor. En `vpn`, si la VPN no
   entrega resolvedor, el DNS simplemente no funciona (fallo visible, no fuga): configúralo en la conexión.
+- **DNS cifrado en `direct`.** Con `--dns-encrypted` el sistema resuelve por DoH (dnscrypt-proxy en
+  `127.0.2.1`, servicio `cti-dnscrypt`). La red local y el proveedor dejan de ver qué nombres consultas,
+  aunque siguen viendo las IP a las que conectas; no sustituye a `vpn` ni a `tor`.
+  - Usa Quad9 sin filtrado (`9.9.9.10`) y, de reserva, Mullvad sin filtrado. No el Quad9 habitual
+    (`9.9.9.9`), porque responde "no existe" a los dominios maliciosos que se quieren investigar.
+  - Si los resolvedores no responden (portal cautivo, red que los bloquea) avisa y deja el sistema sin DNS
+    en vez de volver al de la red sin decirlo. `sudo cti-netprofile direct` recupera el normal.
+  - No cubre las herramientas que eligen su propio resolvedor (`dnsx`, `amass`, `dig @servidor`), Firefox
+    (que ya usa su propio DoH) ni los contenedores Docker, que pueden seguir consultando en claro.
+  - Los nombres de la red local (`router.lan`, `*.local`) no se resuelven ni se envían fuera.
 - **Contenedores Docker.** Su tráfico no pasa por la cadena de salida sino por la de reenvío, así que el
   perfil filtra las dos. En `direct` salen a Internet; en `vpn` solo por el túnel, y si cae no sale nada; en
   `tor` no salen, porque sus conexiones no pasarían por Tor. En todos los perfiles los contenedores se

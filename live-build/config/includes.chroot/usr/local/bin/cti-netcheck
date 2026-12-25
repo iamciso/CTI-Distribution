@@ -45,3 +45,12 @@ echo "== Resolvedor DNS visible por terceros =="
 res=$(dig +short +time=5 whoami.akamai.net 2>/dev/null | head -1)
 echo "Resolvedor : ${res:-desconocido}"
 echo "Local      : $(grep -m1 nameserver /etc/resolv.conf 2>/dev/null | awk '{print $2}')"
+if [ "$(cat /run/cti-netprofile/dns 2>/dev/null)" = encrypted ]; then
+    if systemctl is-active -q cti-dnscrypt && grep -qx 'nameserver 127.0.2.1' /etc/resolv.conf; then
+        echo "DNS cifrado: SI (el resolvedor visible debe ser de Quad9 o Mullvad)"
+    else
+        echo "DNS cifrado: FALLO, debería estar activo (journalctl -u cti-dnscrypt)"
+    fi
+elif [ "$profile" = direct ]; then
+    echo "DNS cifrado: NO (sudo cti-netprofile direct --dns-encrypted)"
+fi

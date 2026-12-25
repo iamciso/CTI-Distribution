@@ -35,7 +35,7 @@
 
 - [x] `cti-netprofile` (directo / vpn / tor) con kill switch en nftables (#1).
 - [x] Contenedores Docker con red y sujetos al kill switch de `cti-netprofile` (#7).
-- [ ] dnscrypt-proxy configurado y activable con un comando.
+- [x] dnscrypt-proxy configurado y activable con un comando: `cti-netprofile direct --dns-encrypted` (#4).
 - [x] Perfiles de Firefox por identidad y lanzador de "persona": `cti-persona` (#2).
 - [x] Perfiles Firejail para las herramientas que abren ficheros externos: zona sucia `cti-dirty` (#3).
 - [ ] CyberChef offline y ATT&CK Navigator sin Docker.

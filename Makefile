@@ -1,4 +1,4 @@
-.PHONY: build clean check check-netprofile check-docker-firewall check-persona check-dirty lint
+.PHONY: build clean check check-netprofile check-docker-firewall check-dns-encrypted check-persona check-dirty lint
 
 build:
 	cd live-build && sudo lb build   # auto/build guarda build.log y devuelve el código de lb build
@@ -14,6 +14,9 @@ check-netprofile:
 
 check-docker-firewall:
 	sudo tests/check-docker-firewall.sh
+
+check-dns-encrypted:
+	sudo tests/check-dns-encrypted.sh
 
 check-persona:
 	tests/check-persona.sh
