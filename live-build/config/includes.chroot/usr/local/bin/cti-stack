@@ -155,6 +155,9 @@ actualiza_timesketch() {
     cp origen/docker/release/docker-compose.yml .
     pon TIMESKETCH_VERSION "$(sed -n 's/^TIMESKETCH_VERSION=//p' origen/docker/release/config.env)"
 }
+# Cada proceso de Timesketch crea las tablas al arrancar. Con la base vacía chocan entre sí, el servidor web se
+# reinicia con otra IP y nginx se queda con la antigua (502): las crea antes un solo proceso.
+antes_timesketch() { compose run --rm -T --entrypoint tsctl timesketch-web list-users; }
 primera_timesketch() { compose exec -T timesketch-web tsctl create-user "$USUARIO" --password "$PASS"; }
 
 # compose.yaml tiene preferencia sobre el docker-compose.yml de cada proyecto, que no se toca (git pull).
@@ -295,6 +298,9 @@ arranca() {
         touch "$DIR/.cti-lista"
     fi
     echo "Descargando imágenes y arrancando (la primera vez tarda) ..."
+    if declare -F "antes_$NAME" >/dev/null && [ ! -f "$DIR/.cti-usuario" ]; then
+        "antes_$NAME" >/dev/null || die "no se pudo preparar la base de datos de $NAME"
+    fi
     compose up -d
     espera_web "${CTI_STACK_WAIT:-900}" || die "$NAME no responde todavía. Mira: cti-stack logs $NAME"
     if declare -F "primera_$NAME" >/dev/null && [ ! -f "$DIR/.cti-usuario" ]; then
@@ -347,6 +353,8 @@ case "$ORDEN" in
         if [ -d "$DIR/.git" ]; then git -C "$DIR" pull -q --ff-only || die "no se puede actualizar $DIR con git pull"; fi
         if declare -F "actualiza_$NAME" >/dev/null; then ("actualiza_$NAME"); fi
         case "$NAME" in spiderfoot|navigator) podman build -q -t "localhost/cti-$NAME" "$DIR" >/dev/null ;; *) compose pull ;; esac
+        # Parada completa: un proxy que no se recrea seguiría apuntando a las IP de los contenedores antiguos.
+        compose down
         arranca ;;
     remove) borra ;;
     *) uso; exit 2 ;;

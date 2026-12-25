@@ -90,10 +90,14 @@ DOCKER
             sed -i "s/^| dominio | |.*/| dominio | malo[.]ejemplo[.]es | phishing | T1566.002 |/" informe/informe-inteligencia.md
             cti-case export && ~/v/bin/python /opencti-import.py informe/prueba.stix.json'
     fi
+    if [ "$STACK" = timesketch ]; then
+        ! user podman logs postgres 2>&1 | grep 'duplicate key' || { echo "FALLO: varios procesos crean las tablas a la vez"; exit 1; }
+    fi
     user cti-stack down "$STACK"
     user cti-stack list | grep -E "^$STACK +parada"
     # Los datos sobreviven a una parada
     user cti-stack up "$STACK"
+    user cti-stack update "$STACK"
     exit
 fi
 
