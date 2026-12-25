@@ -74,7 +74,7 @@ DOCKER
         exit 1
     fi
     user podman ps --format '{{.Names}}: {{.Status}}'
-    docker exec "$CT" sh -c 'free -m | sed -n 2p; du -sh /home/analista/.local' || true
+    docker exec "$CT" sh -c 'grep -E "MemTotal|MemAvail" /proc/meminfo; du -sh /home/analista/.local' || true
     user cti-stack down "$STACK"
     user cti-stack list | grep -E "^$STACK +parada"
     # Los datos sobreviven a una parada

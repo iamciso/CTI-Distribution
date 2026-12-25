@@ -209,7 +209,18 @@ YML
     acceso admin "$pass"
 }
 
-compose() { (cd "$DIR" && podman compose -p "cti-$NAME" "$@"); }
+compose() {
+    (
+        cd "$DIR"
+        f=compose.yaml; [ -f "$f" ] || f=docker-compose.yml
+        # start_interval solo acorta los sondeos del arranque, pero Podman lo rechaza: se quita en una copia.
+        sed '/^ *start_interval:/d' "$f" > .cti-compose.yml
+        set -- -f .cti-compose.yml "$@"
+        [ ! -f docker-compose.override.yml ] || set -- -f .cti-compose.yml -f docker-compose.override.yml "${@:3}"
+        # Sin los avisos de variables opcionales vacías (MISP tiene decenas).
+        podman compose -p "cti-$NAME" "$@" 2> >(grep -v 'variable is not set. Defaulting' >&2)
+    )
+}
 preparada() { [ -f "$DIR/.cti-lista" ]; }
 exige_preparada() { preparada || die "$NAME no está instalada: cti-stack up $NAME"; }
 en_marcha() { [ -n "$(podman ps -q --filter "label=com.docker.compose.project=cti-$1" 2>/dev/null)" ]; }
