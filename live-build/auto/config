@@ -20,5 +20,5 @@ lb config noauto \
     --iso-volume "CTIDISTRO" \
     --iso-publisher "CTI Distribution Project" \
     --image-name "ctidistro" \
-    --bootappend-live "boot=live components username=analyst hostname=ctidistro locales=es_ES.UTF-8 keyboard-layouts=es timezone=Europe/Madrid persistence persistence-encryption=luks" \
+    --bootappend-live "boot=live components username=analyst hostname=debian locales=es_ES.UTF-8 keyboard-layouts=es timezone=Europe/Madrid persistence persistence-encryption=luks" \
     "${@}"

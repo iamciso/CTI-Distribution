@@ -1,0 +1,21 @@
+#!/bin/sh
+# Huella: nada habla con terceros ni anuncia el equipo antes de que el analista elija perfil de red.
+set -e
+
+# Anuncios en la red local (mDNS). Enmascarado: otro paquete podría volver a arrancarlo por D-Bus o socket.
+systemctl mask avahi-daemon.service avahi-daemon.socket
+
+# Descargas periódicas que se activan solas al instalar los paquetes. A demanda: sudo freshclam, fwupdmgr refresh
+systemctl disable clamav-freshclam-once.timer clamav-freshclam-once.service fwupd-refresh.timer || true
+
+# Firefox: arkenfox más los ajustes propios como valores por defecto del sistema.
+sh /opt/cti/firefox/build-prefs.sh
+
+# Si una versión nueva de un paquete vuelve a activar algo de esto, la construcción falla.
+for u in usbguard.service usbguard-dbus.service avahi-daemon.service avahi-daemon.socket clamav-freshclam.service clamav-freshclam-once.timer \
+    clamav-freshclam-once.service fwupd-refresh.timer; do
+    if [ "$(systemctl is-enabled "$u" 2>/dev/null)" = enabled ]; then
+        echo "ERROR: $u sigue activado" >&2
+        exit 1
+    fi
+done

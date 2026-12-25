@@ -88,6 +88,7 @@ no están en Debian 13 y se instalan por pipx, Go o venv.
 | proxychains4 | deb | GPL-2 | Encadenar proxies |
 | WireGuard, OpenVPN | deb | GPL | VPN comerciales o propias |
 | dnscrypt-proxy | deb | ISC | DNS cifrado del sistema: `cti-netprofile direct --dns-encrypted` |
+| arkenfox user.js | incluido (v144) | MIT | Ajustes de privacidad de Firefox aplicados a todos los perfiles |
 | nftables | deb | GPL-2 | Cortafuegos entrante cerrado |
 | macchanger + NetworkManager | deb | GPL | MAC aleatoria por conexión |
 | AppArmor, Firejail | deb | GPL | Confinamiento de aplicaciones |

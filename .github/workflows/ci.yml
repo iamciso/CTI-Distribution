@@ -33,7 +33,7 @@ jobs:
         working-directory: live-build
         run: lb config && ls config/
       - name: Validar JSON de políticas de Firefox
-        run: python3 -m json.tool live-build/config/includes.chroot/etc/firefox-esr/policies/policies.json >/dev/null
+        run: python3 -m json.tool live-build/config/includes.chroot/etc/firefox/policies/policies.json >/dev/null
 
   check-netprofile:
     name: Reglas nftables de cti-netprofile
@@ -59,6 +59,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo tests/check-dns-encrypted.sh
+
+  check-firefox:
+    name: Firefox con políticas, arkenfox y extensiones
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends firefox-esr python3 ca-certificates jq >/dev/null
+      - run: tests/check-firefox.sh
+
+  check-timesync:
+    name: Prueba de cti-timesync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/check-timesync.sh
 
   check-persona:
     name: Prueba funcional de cti-persona

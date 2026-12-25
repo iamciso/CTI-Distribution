@@ -38,6 +38,7 @@
 - [x] dnscrypt-proxy configurado y activable con un comando: `cti-netprofile direct --dns-encrypted` (#4).
 - [x] Perfiles de Firefox por identidad y lanzador de "persona": `cti-persona` (#2).
 - [x] Perfiles Firejail para las herramientas que abren ficheros externos: zona sucia `cti-dirty` (#3).
+- [x] Huella mínima: arranque sin tráfico propio, nombre de equipo neutro, arkenfox y hora a demanda (#5).
 - [ ] CyberChef offline y ATT&CK Navigator sin Docker.
 
 ## Fase 3 - Experiencia de analista

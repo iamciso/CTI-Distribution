@@ -7,6 +7,7 @@ Antes de investigar:
   sudo cti-netprofile direct Volver a la normalidad (estado tras cada arranque).
   sudo cti-netprofile direct --dns-encrypted   Salida directa con el DNS cifrado.
   cti-netcheck               Comprueba perfil, IP publica, Tor, DNS y MAC.
+  cti-timesync               Desfase del reloj por HTTPS (sudo cti-timesync --set lo corrige).
   sudo systemctl start tor   Tor SOCKS 9050 para proxychains4/torsocks sin cambiar de perfil.
 
 Durante la investigacion:

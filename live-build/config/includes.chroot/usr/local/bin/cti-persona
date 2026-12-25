@@ -110,6 +110,9 @@ user_pref("browser.startup.homepage", "file://$d/start.html");
 user_pref("browser.download.dir", "$d/downloads");
 user_pref("browser.download.folderList", 2);
 user_pref("browser.download.useDownloadDir", true);
+// Los valores por defecto del sistema (arkenfox, /etc/firefox-esr/ctidistro.js) valen también aquí, salvo
+// borrar las cookies al cerrar: la identidad perdería sus sesiones.
+user_pref("privacy.sanitize.sanitizeOnShutdown", false);
 // Huella: resistFingerprinting (zona horaria UTC, idioma en-US, tamaño de ventana estándar).
 user_pref("privacy.resistFingerprinting", true);
 user_pref("privacy.resistFingerprinting.letterboxing", true);

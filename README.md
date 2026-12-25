@@ -104,10 +104,10 @@ analista de ciberinteligencia con enfoque de gobernanza (no ofensivo):
 | Incidentes y casos | DFIR-IRIS, Timesketch, playbooks NIST SP 800-61; GoPhish para concienciación |
 | Identidades ficticias | `cti-persona`: Firefox endurecido, red obligatoria, bóveda KeePassXC y diario de uso por identidad |
 | Zona sucia | `cti-dirty`: abrir, analizar o examinar ficheros recolectados como copia en un entorno Firejail desechable sin red ni acceso al home; USB montados con `noexec` |
-| OPSEC de red | `cti-netprofile`: perfiles direct / vpn / tor con kill switch en nftables y torificación transparente con instancia de Tor dedicada; `cti-netcheck` para verificar |
+| OPSEC de red | `cti-netprofile`: perfiles direct / vpn / tor con kill switch en nftables y torificación transparente con instancia de Tor dedicada; `cti-netcheck` para verificar; arranque sin tráfico propio |
 | Estación endurecida | Secure Boot, sysctl, auditd, actualizaciones automáticas, AppArmor, instalador Calamares con cifrado |
 
-Comandos propios: `cti-netprofile`, `cti-netcheck`, `cti-persona`, `cti-dirty`, `cti-evidence`, `cti-keys`, `cti-feeds`, `cti-report`, `cti-selfaudit`,
+Comandos propios: `cti-netprofile`, `cti-netcheck`, `cti-timesync`, `cti-persona`, `cti-dirty`, `cti-evidence`, `cti-keys`, `cti-feeds`, `cti-report`, `cti-selfaudit`,
 `cti-update`, `cti-extras`, `cti-smoke-test`, `cti-run`.
 
 ## Documentación

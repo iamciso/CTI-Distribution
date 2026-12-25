@@ -9,8 +9,8 @@
     "OverrideFirstRunPage": "",
     "OverridePostUpdatePage": "",
     "NoDefaultBookmarks": true,
-    "DNSOverHTTPS": { "Enabled": true, "ProviderURL": "https://dns.quad9.net/dns-query", "Locked": false },
-    "EnableTrackingProtection": { "Value": true, "Cryptomining": true, "Fingerprinting": true },
+    "DNSOverHTTPS": { "Enabled": true, "ProviderURL": "https://dns10.quad9.net/dns-query", "Locked": false },
+    "EnableTrackingProtection": { "Category": "strict" },
     "Homepage": { "URL": "about:blank", "StartPage": "none" },
     "SearchEngines": { "Default": "DuckDuckGo" },
     "ExtensionSettings": {

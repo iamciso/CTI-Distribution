@@ -22,8 +22,9 @@ if [ -f /etc/xdg/autostart/opensnitch_ui.desktop ]; then
 fi
 # USBGuard: en el chroot no hay dispositivos, así que su política generada al instalar está vacía y
 # bloquearía teclados y discos USB en hardware real. Se activa a demanda tras generar la política:
-#   sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enable --now usbguard
-systemctl disable usbguard || true
+#   sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemctl enable --now usbguard usbguard-dbus
+# usbguard-dbus también: requiere usbguard.service y lo arrancaría aunque esté desactivado.
+systemctl disable usbguard.service usbguard-dbus.service || true
 
 # Trazabilidad y actualizaciones de seguridad automáticas (ver docs/opsec.md)
 systemctl enable auditd || true

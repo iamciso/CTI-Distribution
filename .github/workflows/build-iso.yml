@@ -76,6 +76,21 @@ jobs:
           path: live-build/sbom/
           retention-days: 30
 
+      # Después de publicar: si falla, la ISO queda disponible igualmente y el fallo se ve en rojo.
+      - name: Arrancar la ISO y comprobar que no habla con nadie
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 tshark
+          sudo tests/check-boot-silence.sh live-build/*.iso
+
+      - name: Publicar captura del arranque
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-capture
+          path: boot-silence/
+          retention-days: 30
+          if-no-files-found: ignore
+
       - name: Firmar SHA256SUMS (solo tags, si existe el secreto GPG_PRIVATE_KEY)
         if: startsWith(github.ref, 'refs/tags/v') && env.HAS_GPG_KEY == 'true'
         env:

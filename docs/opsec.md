@@ -20,7 +20,8 @@ riesgos que la distribución debe reducir:
 | Riesgo | Control | Dónde |
 |---|---|---|
 | 1, 3 | MAC aleatoria por conexión y en escaneo Wi-Fi | `etc/NetworkManager/conf.d/99-mac-randomization.conf` |
-| 1, 3 | Firefox sin telemetría, sin cuenta, DoH, protección de rastreo, uBlock | `etc/firefox-esr/policies/policies.json` |
+| 1, 3 | Arranque en silencio: nada sale del equipo hasta que el analista actúa, y la red local no ve su nombre | `etc/NetworkManager/conf.d/20-ctidistro-huella.conf`, hook `0350` |
+| 1, 3 | Firefox sin telemetría ni cuenta, DoH sin filtrado, protección de rastreo estricta, uBlock y los ajustes de arkenfox | `etc/firefox/policies/policies.json`, `opt/cti/firefox/` |
 | 1, 3 | DNS cifrado del sistema con un comando: `cti-netprofile direct --dns-encrypted` | `etc/dnscrypt-proxy/ctidistro.toml`, `etc/systemd/system/cti-dnscrypt.service` |
 | 3 | nftables: todo lo entrante cerrado | `etc/nftables.conf` |
 | 3 | Tor, Docker/containerd, freshclam, dnscrypt y OpenSnitch instalados pero apagados | hook `0300` |
@@ -33,7 +34,7 @@ riesgos que la distribución debe reducir:
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
 | 6 | `cti-evidence`: SHA-256, marca UTC, analista, nota, captura de páginas (PNG, PDF, HTML, WARC) y sello OpenTimestamps | `usr/local/bin/cti-evidence` |
 | 4, 5 | Hardening de la estación: sysctl restrictivo, auditd con reglas base, actualizaciones de seguridad automáticas, AppArmor, Secure Boot con shim firmado | `etc/sysctl.d`, `etc/audit/rules.d`, hook `0300`, `auto/config` |
-| 4 | USBGuard instalado pero apagado: su política generada en el build está vacía y bloquearía teclados y discos USB. Activar con `sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enable --now usbguard` | hook `0300` |
+| 4 | USBGuard instalado pero apagado: su política generada en el build está vacía y bloquearía teclados y discos USB. Activar con `sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemctl enable --now usbguard usbguard-dbus` | hook `0300` |
 | 3 | `cti-selfaudit`: Lynis y OpenSCAP (perfil ANSSI BP-28) contra la propia estación, informe HTML en `~/Audit` | `usr/local/bin/cti-selfaudit` |
 | 1 | `cti-keys`: claves API en `~/.config/cti/keys.env` (0600), nunca en el historial ni en scripts | `usr/local/bin/cti-keys` |
 
@@ -90,8 +91,42 @@ Decisiones de diseño:
   `TOR_SKIP_LAUNCH=1 TOR_SOCKS_PORT=9052`.
 - **Sin persistencia.** El perfil vive en `/run` y el sistema arranca siempre en `direct`, para que una
   configuración olvidada no sorprenda al siguiente arranque.
-- **Limitaciones conocidas.** Sin NTP en `tor` (UDP bloqueado); la red local es inaccesible en `tor`
+- **Limitaciones conocidas.** Sin NTP en `tor` (UDP bloqueado): usa `cti-timesync`; la red local es inaccesible en `tor`
   (como en Tails); las aplicaciones que usan UDP (vídeo en directo, QUIC) no funcionan en `tor`.
+
+## Huella del sistema
+
+**Al arrancar.** Lo único que sale es lo necesario para tener IP: DHCP, ARP y descubrimiento de vecinos
+IPv6. `tests/check-boot-silence.sh` arranca la ISO en QEMU, captura el tráfico y falla si aparece otra cosa.
+
+| Qué delataba | Qué se hace |
+|---|---|
+| Avahi anunciaba el nombre del equipo por mDNS a toda la red | Enmascarado. Las impresoras y los nombres `.local` no se descubren solos. Para recuperarlo: `sudo systemctl unmask avahi-daemon.service avahi-daemon.socket` |
+| colord buscaba escáneres por la red al abrir la sesión | Sin acceso a la red; las aplicaciones de escaneo siguen buscando cuando se usan |
+| ClamAV y fwupd descargaban sus datos solos | Apagados; a demanda con `sudo freshclam` y `fwupdmgr refresh` |
+| APT consulta los repositorios cada día | Apagado en vivo. En un sistema instalado sigue activo por las actualizaciones de seguridad: es la única conexión automática que queda. Para apagarla: `sudo systemctl disable --now apt-daily.timer apt-daily-upgrade.timer` |
+| El nombre del equipo viajaba en cada petición DHCP | No se envía |
+| El identificador DHCPv6 era fijo aunque cambiara la MAC | Cambia en cada arranque |
+| Comprobación de portal cautivo | Desactivada. En un hotel o aeropuerto abre `http://neverssl.com` para que salte el portal |
+
+**Nombre del equipo.** Es `debian`, el que propone el instalador de Debian: pasa inadvertido. Uno aleatorio
+sería, por único, más fácil de seguir. El instalador también propone `debian`; antes proponía el nombre del
+usuario y el modelo del equipo.
+
+**Hora.** No hay sincronización automática. `cti-timesync` mide el desfase por HTTPS con varios sitios y a
+través del perfil de red activo (en `tor`, por Tor); `sudo cti-timesync --set` lo corrige. Conviene mirarlo
+antes de recoger evidencias: sus fechas salen del reloj del equipo. Un desfase grande impide que Tor conecte.
+
+**Firefox.** `/etc/firefox-esr/ctidistro.js` aplica [arkenfox](https://github.com/arkenfox/user.js) (v144)
+y unos pocos ajustes propios (`/opt/cti/firefox/ctidistro-overrides.js`) como valores por defecto de
+cualquier perfil. Se cambian en `about:config`. Lo que más se nota:
+
+- Borra las cookies al cerrar, así que hay que volver a iniciar sesión. Las identidades de `cti-persona`
+  las conservan.
+- Avisa antes de abrir una página sin HTTPS.
+- WebRTC está desactivado: las videollamadas no funcionan hasta activar `media.peerconnection.enabled`.
+- El DNS va por Quad9 sin filtrado, para poder abrir dominios maliciosos.
+- Al abrirlo por primera vez descarga las extensiones de `addons.mozilla.org`: elige antes el perfil de red.
 
 ## Identidades ficticias (`cti-persona`)
 

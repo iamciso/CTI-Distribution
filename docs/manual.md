@@ -207,7 +207,7 @@ cti-extras                 # Obsidian, Logseq, Signal, Element, draw.io, Zotero 
 
 ## 7. Servicios apagados por defecto
 
-Tor, Docker, OpenSnitch, ClamAV (freshclam), dnscrypt-proxy y USBGuard están instalados pero
+Tor, Docker, OpenSnitch, ClamAV (freshclam), dnscrypt-proxy, Avahi y USBGuard están instalados pero
 apagados; el analista los activa de forma consciente. La instancia `tor@ctidistro` la gestiona
 `cti-netprofile tor` y no debe arrancarse a mano; el DNS cifrado se activa con
 `sudo cti-netprofile direct --dns-encrypted`, no arrancando dnscrypt-proxy.
@@ -217,7 +217,7 @@ sudo systemctl start tor                  # SOCKS 9050 para proxychains4/torsock
 sudo systemctl start docker
 sudo systemctl start opensnitch           # la interfaz aparece en la siguiente sesión
 sudo freshclam && clamscan -r carpeta
-sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enable --now usbguard
+sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemctl enable --now usbguard usbguard-dbus
 ```
 
 ## 8. Resolución de problemas
@@ -230,7 +230,10 @@ sudo usbguard generate-policy > /etc/usbguard/rules.conf && sudo systemctl enabl
 | El instalador tarda minutos en "recopilando información" | os-prober se bloquea con instalaciones antiguas en el disco; bórralas antes (`sudo sgdisk --zap-all /dev/sdX`) |
 | GRUB pide contraseña y cae a su consola | Volúmenes LUKS2 con Argon2 no son compatibles con GRUB; el instalador usa LUKS1 por este motivo |
 | OpenSCAP marca todas las reglas como no aplicables | trixie aún no incluye la guía SSG de Debian 13; usa el resultado de Lynis |
-| Sin teclado ni USB en hardware real | USBGuard estaba activado con una política vacía; en la imagen actual está apagado por defecto |
+| Sin teclado ni USB en hardware real | Pasa con la ISO #14 y anteriores: USBGuard arrancaba con una política vacía. Usa una imagen nueva |
+| Tor no conecta o las fechas no cuadran | Reloj desajustado: `cti-timesync` y `sudo cti-timesync --set` (o `--set "AAAA-MM-DD HH:MM"` si el desfase es muy grande) |
+| No salta la página de acceso del wifi (hotel, aeropuerto) | La detección automática está desactivada: abre `http://neverssl.com` en Firefox |
+| No aparecen las impresoras o los nombres `.local` | El descubrimiento por la red está apagado; ver "Huella del sistema" en `docs/opsec.md` |
 | `cti-persona open` dice que el perfil de red no coincide | Es intencionado: activa la red de la identidad (`sudo cti-netprofile vpn`) o cámbiala de forma consciente con `cti-persona set NOMBRE --net RED` |
 | `cti-dirty open` dice que no abre ese tipo | Ejecutables, comprimidos y tipos desconocidos no se abren: `cti-dirty triage FICHERO` o `cti-dirty shell FICHERO` |
 | Una aplicación no arranca en la zona sucia | `cti-dirty selftest` comprueba el aislamiento; `cti-dirty open --dry-run FICHERO` muestra la orden exacta de Firejail para probarla a mano |

@@ -33,3 +33,4 @@ tools/stacks/*/
 !tools/stacks/fetch-stacks.sh
 # ISOs descargadas o construidas localmente
 iso/
+boot-silence/
