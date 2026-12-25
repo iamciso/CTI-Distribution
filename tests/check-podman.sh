@@ -26,6 +26,19 @@ if [ "${1:-}" != --dentro ]; then
         cp -R "$INC/$f" "$work/files/$f"
     done
     cp "$0" "$work/files/prueba.sh"
+    # El sistema avisa por /listo cuando la sesión del usuario está en marcha. Entrar antes con "docker exec"
+    # dejaría un proceso en la raíz de cgroups e impediría a systemd repartir los controladores.
+    mkdir "$work/listo"
+    cat > "$work/files/etc/systemd/system/listo.service" <<'UNIT'
+[Unit]
+Requires=user@1000.service
+After=user@1000.service
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'cat /sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cgroup.controllers > /listo/ok'
+[Install]
+WantedBy=multi-user.target
+UNIT
     pkgs=$(sed -n '/^# Contenedores/,/^$/p' live-build/config/package-lists/00-base.list.chroot | grep -v '^#' | tr '\n' ' ')
     [ -n "$pkgs" ] || { echo "no encuentro la sección de contenedores en la lista de paquetes" >&2; exit 2; }
     cat > "$work/Dockerfile" <<DOCKER
@@ -35,6 +48,7 @@ RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq 
     ca-certificates >/dev/null
 COPY files/ /
 RUN chmod 0755 /usr/local/bin/* && useradd -m -s /bin/bash analista && systemctl --global enable podman.socket \
+    && systemctl enable listo.service \
     && install -d -o analista -g analista /home/analista/.local \
     && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/analista
 VOLUME /home/analista/.local
@@ -43,7 +57,13 @@ DOCKER
     docker build -q -t cti-podman-prueba "$work" >/dev/null
     if [ -n "${STACK:-}" ]; then net=bridge; else net=none; fi
     docker run -d --name "$CT" --privileged --cgroupns=private --network "$net" --tmpfs /run --tmpfs /tmp \
-        cti-podman-prueba >/dev/null
+        -v "$work/listo:/listo" cti-podman-prueba >/dev/null
+    i=0
+    until [ -s "$work/listo/ok" ]; do
+        i=$((i + 1)); [ $i -lt 60 ] || { echo "el sistema de pruebas no arranca" >&2; exit 1; }
+        sleep 1
+    done
+    echo "Controladores de cgroup del usuario: $(cat "$work/listo/ok")"
     [ -n "${STACK:-}" ] || { docker exec "$CT" sh /prueba.sh --dentro; exit; }
     user() { docker exec "$CT" systemd-run -q --user -M analista@ --pipe --wait --collect -p KillMode=process "$@"; }
     i=0
