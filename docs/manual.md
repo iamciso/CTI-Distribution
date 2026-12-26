@@ -262,6 +262,7 @@ sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemc
 
 | Síntoma | Causa y solución |
 |---|---|
+| ¿Qué versión hay de una herramienta? | `cti-inventory` lo lista todo en JSON; por ejemplo `cti-inventory \| jq '.go'` |
 | Una herramienta no aparece en `cti-smoke-test` | Revisa `/opt/cti/manifests/*-failed.txt`; `sudo cti-update pipx` (o `go`, `release`) la reintenta |
 | GDM no arranca tras cambiar de ISO con persistencia `/ union` | El `/etc/passwd` antiguo enmascara al nuevo; recrea el volumen o usa `/home union` |
 | El instalador rechaza el disco | Exige 30 GB libres; la imagen descomprimida ocupa unos 15 GB |

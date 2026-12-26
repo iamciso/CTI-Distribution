@@ -86,6 +86,10 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   (`tests/check-offline.sh`).
 - El smoke test vive en la imagen (`/usr/local/bin/cti-smoke-test`); `tests/smoke-test.sh` es un
   envoltorio para ejecutarlo desde el repositorio.
+- Cada ISO se arranca en QEMU nada más construirse (`tests/boot-test.sh`): espera al escritorio, ejecuta dentro el smoke
+  test y otras comprobaciones, y acaba con el atajo de apagado de emergencia. La ISO no se modifica ni lleva nada para
+  la prueba: las órdenes entran como credenciales de systemd, que solo puede dar quien ejecuta la máquina virtual.
+- `cti-inventory` lista en JSON lo instalado y su versión. Cada build lo publica como `tools-inventory.json`.
 - Servicios con impacto en OPSEC o recursos (Tor, freshclam, dnscrypt) instalados pero
   **deshabilitados**: el analista los activa de forma consciente.
 - Perfiles de red en `/opt/cti/netprofile/` (torrc de la instancia `tor@ctidistro`) y `cti-netprofile`;

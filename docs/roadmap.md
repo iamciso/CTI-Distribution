@@ -60,6 +60,7 @@ Las tareas pendientes están como issues en GitHub, agrupadas en los hitos *Fase
 ## Fase 4 - Mantenimiento y comunidad
 
 - [ ] Repositorio APT propio con metapaquetes `ctidistro-*`.
-- [ ] Builds nocturnos y pruebas automáticas de arranque en QEMU en CI.
+- [x] Prueba de arranque de cada ISO en QEMU e inventario de herramientas y versiones (#12).
+- [ ] Builds nocturnos.
 - [ ] Política de inclusión de herramientas y proceso de contribución.
 - [ ] Variantes: "lite" (sin escritorio) y "lab" (plataformas preinstaladas).

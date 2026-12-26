@@ -111,14 +111,14 @@ analista de ciberinteligencia con enfoque de gobernanza (no ofensivo):
 | Estación endurecida | Secure Boot, sysctl, auditd, actualizaciones automáticas, AppArmor, instalador Calamares con cifrado |
 
 Comandos propios: `cti-netprofile`, `cti-netcheck`, `cti-timesync`, `cti-persona`, `cti-dirty`, `cti-panic`, `cti-case`, `cti-evidence`, `cti-offline`, `cti-keys`, `cti-feeds`, `cti-report`, `cti-selfaudit`,
-`cti-update`, `cti-extras`, `cti-smoke-test`, `cti-run`.
+`cti-update`, `cti-extras`, `cti-smoke-test`, `cti-inventory`, `cti-run`.
 
 ## Documentación
 
 - [Manual de usuario](docs/manual.md): modos de uso, menú, flujos de trabajo (investigación con cadena de custodia, panorama de amenazas, auditoría), persistencia, instalación y resolución de problemas.
 - [Arquitectura](docs/arquitectura.md), [OPSEC](docs/opsec.md), [catálogo de herramientas](docs/catalogo-herramientas.md), [roadmap](docs/roadmap.md).
 
-Cada build publica, además de la ISO y `SHA256SUMS`, el SBOM del sistema de ficheros (SPDX y CycloneDX), un informe de vulnerabilidades conocidas y la lista de paquetes; las releases etiquetadas firman `SHA256SUMS` con GPG si el repositorio tiene el secreto `GPG_PRIVATE_KEY`.
+Cada build publica, además de la ISO y `SHA256SUMS`, el SBOM del sistema de ficheros (SPDX y CycloneDX), un informe de vulnerabilidades conocidas, la lista de paquetes y un inventario de herramientas con su versión (`tools-inventory.json`); las releases etiquetadas firman `SHA256SUMS` con GPG si el repositorio tiene el secreto `GPG_PRIVATE_KEY`.
 
 ## Estado
 

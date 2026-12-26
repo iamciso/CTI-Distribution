@@ -1,4 +1,4 @@
-.PHONY: build clean check check-netprofile check-docker-firewall check-podman check-dns-encrypted check-timesync check-boot-silence check-persona check-case check-captura check-offline check-panic check-dirty lint
+.PHONY: build clean check check-netprofile check-docker-firewall check-podman check-dns-encrypted check-timesync check-boot-silence boot-test check-persona check-case check-captura check-offline check-panic check-dirty lint
 
 build:
 	cd live-build && sudo lb build   # auto/build guarda build.log y devuelve el código de lb build
@@ -23,6 +23,9 @@ check-dns-encrypted:
 
 check-timesync:
 	tests/check-timesync.sh
+
+boot-test:
+	tests/boot-test.sh live-build/*.iso
 
 check-boot-silence:
 	tests/check-boot-silence.sh live-build/*.iso

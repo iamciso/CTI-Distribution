@@ -32,3 +32,5 @@ live-build/config/package-lists/live.list.chroot
 # ISOs descargadas o construidas localmente
 iso/
 boot-silence/
+boot-test/
+live-build/tools-inventory.json
