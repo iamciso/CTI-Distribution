@@ -1,0 +1,109 @@
+#!/usr/bin/python3
+"""Inventario en JSON de lo que hay instalado y en qué versión: paquetes Debian, herramientas pipx, Go y de
+GitHub, librerías Python y recursos sin conexión.
+Uso: cti-inventory [FICHERO.json]      sin fichero, por la salida estándar; no necesita root ni red
+     cti-inventory | jq -r '.pipx[] | "\\(.name) \\(.version)"'
+Cada ISO publica el suyo (tools-inventory.json): sirve para saber qué cambia entre dos versiones."""
+import datetime
+import json
+import pathlib
+import platform
+import re
+import subprocess
+import sys
+
+CTI = pathlib.Path("/opt/cti")
+BIN = pathlib.Path("/usr/local/bin")
+
+
+def manifest(name):
+    path = CTI / "manifests" / name
+    if not path.exists():
+        return []
+    return [line for line in path.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+
+def debian():
+    out = subprocess.run(["dpkg-query", "-W", "-f", "${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\n"],
+                         capture_output=True, text=True, check=True).stdout
+    rows = (line.split("\t") for line in out.splitlines())
+    return [{"name": n, "version": v, "arch": a} for status, n, v, a in rows if status.startswith("ii")]
+
+
+def pipx():
+    """Los metadatos que guarda pipx: "pipx list --json" daría lo mismo, pero necesita escribir en /opt/pipx."""
+    found = []
+    for path in sorted(pathlib.Path("/opt/pipx/venvs").glob("*/pipx_metadata.json")):
+        main = json.loads(path.read_text())["main_package"]
+        found.append({"name": main["package"], "version": main["package_version"], "source": main["package_or_url"],
+                      "commands": sorted(main["apps"])})
+    return found
+
+
+def go_module(path):
+    """Módulo y versión que el compilador de Go deja escritos en cada binario, o None si no es de Go."""
+    data = path.read_bytes()
+    at = data.find(b"\xff Go buildinf:")
+    if data[:4] != b"\x7fELF" or at < 0 or not data[at + 15] & 2:
+        return None
+    pos, fields = at + 32, []
+    for _ in range(2):
+        size = shift = 0
+        while True:
+            byte = data[pos]
+            pos += 1
+            size |= (byte & 127) << shift
+            shift += 7
+            if byte < 128:
+                break
+        fields.append(data[pos:pos + size])
+        pos += size
+    module = re.search(rb"^mod\t([^\t\n]+)\t([^\t\n]+)", fields[1], re.M)
+    if not module:
+        return None
+    return {"name": path.name, "module": module[1].decode(), "version": module[2].decode(), "go": fields[0].decode()}
+
+
+def releases():
+    rows = [(line.split("\t") + [""])[:4] for line in manifest("release-tools.txt")]
+    return [{"name": n, "version": tag or "latest", "source": f"https://github.com/{repo}"}
+            for n, repo, _, tag in rows if (BIN / n).exists()]
+
+
+def python_libs():
+    pip = CTI / "venv/bin/pip"
+    if not pip.exists():
+        return []
+    out = subprocess.run([pip, "list", "--local", "--format=json", "--disable-pip-version-check"],
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def offline():
+    rows = (line.split("\t") for line in manifest("offline-tools.txt"))
+    return [{"name": dest, "version": version, "source": url} for dest, version, url, _ in rows if (CTI / dest).exists()]
+
+
+if len(sys.argv) > 2 or sys.argv[1:2] in (["-h"], ["--help"]):
+    print(__doc__)
+    sys.exit(len(sys.argv) > 2)
+from_release = {r["name"] for r in releases()}
+system = platform.freedesktop_os_release()
+inventory = {
+    "generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "base": system["PRETTY_NAME"],
+    "debian": debian(),
+    "pipx": pipx(),
+    "go": [m for p in sorted(BIN.iterdir()) if p.is_file() and p.name not in from_release and (m := go_module(p))],
+    "releases": releases(),
+    "python_libs": python_libs(),
+    "offline": offline(),
+    # Lo que debería estar y falló al construir la imagen.
+    "failed": {p.name.removesuffix("-failed.txt"): p.read_text().split("\n")[:-1]
+               for p in sorted((CTI / "manifests").glob("*-failed.txt")) if p.stat().st_size},
+}
+text = json.dumps(inventory, indent=1, ensure_ascii=False) + "\n"
+if len(sys.argv) == 2:
+    pathlib.Path(sys.argv[1]).write_text(text)
+else:
+    sys.stdout.write(text)

@@ -1,0 +1,4 @@
+#!/bin/sh
+# CyberChef, ATT&CK Navigator, catálogos STIX y documentación para trabajar sin conexión (ver install-offline.sh).
+set -e
+sh /opt/cti/lib/install-offline.sh

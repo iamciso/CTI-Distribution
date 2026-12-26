@@ -37,6 +37,7 @@ jobs:
               sh /repo/tools/release/sbom.sh /repo/live-build/chroot /repo/live-build/sbom \
                 || echo "AVISO: no se pudo generar el SBOM"
               mkdir -p sbom && cp *.packages sbom/ 2>/dev/null || true
+              chroot chroot cti-inventory > tools-inventory.json || echo "AVISO: no se pudo generar el inventario"
             '
 
       - name: Registro del build (también si falla)
@@ -66,6 +67,7 @@ jobs:
           path: |
             live-build/*.iso
             live-build/SHA256SUMS
+            live-build/tools-inventory.json
           retention-days: 7
           compression-level: 0
 
@@ -77,17 +79,23 @@ jobs:
           retention-days: 30
 
       # Después de publicar: si falla, la ISO queda disponible igualmente y el fallo se ve en rojo.
-      - name: Arrancar la ISO y comprobar que no habla con nadie
+      - name: Arrancar la ISO y probarla por dentro
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 tshark
-          sudo tests/check-boot-silence.sh live-build/*.iso
+          sudo tests/boot-test.sh live-build/*.iso
 
-      - name: Publicar captura del arranque
+      - name: Arrancar la ISO y comprobar que no habla con nadie
+        if: ${{ !cancelled() && hashFiles('live-build/SHA256SUMS') != '' }}
+        run: sudo tests/check-boot-silence.sh live-build/*.iso
+
+      - name: Publicar resultados del arranque
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: boot-capture
-          path: boot-silence/
+          path: |
+            boot-test/
+            boot-silence/
           retention-days: 30
           if-no-files-found: ignore
 
@@ -110,6 +118,7 @@ jobs:
             live-build/*.iso
             live-build/SHA256SUMS
             live-build/SHA256SUMS.asc
+            live-build/tools-inventory.json
             live-build/sbom/ctidistro.spdx.json
             live-build/sbom/ctidistro.cdx.json
             live-build/sbom/vulns-summary.txt

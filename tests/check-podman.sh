@@ -22,7 +22,7 @@ if [ "${1:-}" != --dentro ]; then
     trap 'exit 130' INT TERM
     for f in etc/containers etc/systemd/system/user@.service.d etc/nftables.conf usr/local/bin/cti-netprofile \
         usr/local/bin/cti-stack usr/local/bin/cti-case usr/local/bin/cti-evidence usr/local/bin/cti-report \
-        opt/cti/templates; do
+        usr/local/bin/cti-offline etc/systemd/user opt/cti/templates; do
         mkdir -p "$work/files/$(dirname "$f")"
         cp -R "$INC/$f" "$work/files/$f"
     done
@@ -169,6 +169,10 @@ ip -n $WAN link set lan0 up
 ip -n $WAN link set tun0 up
 ip route add default via $GW_IP metric 100
 mkdir "$work/internet" "$work/tor" "$work/plataforma" "$work/raiz" "$work/raiz/bin"
+mkdir -p /opt/cti/offline/docs && echo documentos > /opt/cti/offline/docs/index.html
+espera si "cti-offline arranca como servicio del usuario" como 'cti-offline docs && systemctl --user is-active cti-offline'
+espera si "y se para" como 'cti-offline stop && ! systemctl --user is-active cti-offline'
+
 echo internet > "$work/internet/index.html"
 echo por-tor > "$work/tor/index.html"
 nsenter --net=/run/netns/$WAN busybox httpd -f -p $WEB:80 -h "$work/internet" & pids="$pids $!"

@@ -20,7 +20,6 @@ cti-stack remove misp       # la borra con todos sus datos (pide confirmación)
 | CISO Assistant: ISO 27001, NIS2, DORA, ENS | `ciso-assistant` | `https://localhost:8443` | 4 GB |
 | Timesketch: líneas de tiempo forenses | `timesketch` | `http://localhost:8445` | 8 GB |
 | SpiderFoot: automatización OSINT | `spiderfoot` | `http://localhost:5001` | 2 GB |
-| ATT&CK Navigator: mapas de técnicas | `navigator` | `http://localhost:4200` | 2 GB |
 | GoPhish: concienciación frente al phishing | `gophish` | `https://localhost:3333` | 2 GB |
 | Miniflux: lector RSS | `miniflux` | `http://localhost:8446` | 2 GB |
 

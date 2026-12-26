@@ -1,0 +1,184 @@
+#!/usr/bin/python3
+"""Herramientas web y catálogos incluidos en la imagen, para analizar sin tocar Internet.
+Uso:
+  cti-offline cyberchef    abre CyberChef
+  cti-offline navigator    abre ATT&CK Navigator con los catálogos locales
+  cti-offline docs         abre la documentación de la distribución
+  cti-offline list         versión y fecha de lo que hay instalado
+  cti-offline stop         para el servidor local
+Las páginas se sirven solo a este equipo (127.0.0.1:8449) y el navegador tiene prohibido cargar nada de fuera:
+lo que pegues en CyberChef no sale. Por eso sus operaciones que consultan Internet no funcionan aquí.
+Los catálogos son los de la imagen (/opt/cti/data) o los de ~/cti-data si son más recientes (cti-feeds).
+"""
+import http.server
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(os.environ.get("CTI_ROOT", "/opt/cti"))
+USER_DATA = Path(os.environ.get("CTI_DATA_DIR", Path.home() / "cti-data"))
+PORT = int(os.environ.get("CTI_OFFLINE_PORT", "8449"))
+URL = f"http://127.0.0.1:{PORT}"
+SITES = {"cyberchef": "CyberChef", "navigator": "ATT&CK Navigator", "docs": "Documentación"}
+DOMAINS = {"attack-enterprise.json": ("Enterprise", "enterprise-attack"), "attack-mobile.json": ("Mobile", "mobile-attack"),
+           "attack-ics.json": ("ICS", "ics-attack")}
+CSP = ("default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; object-src 'none'; form-action 'none'; "
+       "frame-ancestors 'none'; base-uri 'self'")
+
+
+def version(path):
+    """(fecha de modificación, versión) de un catálogo ATT&CK; está al principio del fichero."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(16384).decode("utf-8", "replace").split('"x_mitre_contents"')[0]
+    except OSError:
+        return ("", "")
+    found = [re.search(rf'"{key}":\s*"([^"]+)"', head) for key in ("modified", "x_mitre_version")]
+    return tuple(m.group(1) if m else "" for m in found)
+
+
+def catalog(name):
+    """El catálogo más reciente entre el de la imagen y el descargado con cti-feeds."""
+    return max((ROOT / "data" / name, USER_DATA / name), key=lambda p: version(p)[0])
+
+
+def navigator_config():
+    config = json.loads((ROOT / "offline/navigator/assets/config.json").read_text(encoding="utf-8"))
+    releases = {}
+    for name, (label, ident) in DOMAINS.items():
+        number = version(catalog(name))[1]
+        if number:
+            releases.setdefault(number.split(".")[0], []).append(
+                {"name": label, "identifier": ident, "data": [f"/data/{name}"]})
+    config["collection_index_url"] = ""
+    config["versions"] = {"enabled": True, "entries": [
+        {"name": f"ATT&CK v{n}", "version": n, "domains": domains} for n, domains in releases.items()]}
+    config["default_layers"] = {"enabled": False, "urls": []}
+    return json.dumps(config).encode()
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        parts = [p for p in unquote(urlsplit(path).path).split("/") if p]
+        if not parts or any(p.startswith(".") or "\0" in p for p in parts):
+            return "/nonexistent"
+        if parts[0] in SITES:
+            target = ROOT.joinpath("offline", *parts)
+            return str(target) + ("/" if path.endswith("/") else "")
+        if len(parts) == 2 and parts[0] == "data" and parts[1] in DOMAINS:
+            return str(catalog(parts[1]))
+        return "/nonexistent"
+
+    def send_head(self):
+        # Otra web abierta en el navegador no debe poder usar este servidor ni saber qué hay en él.
+        if self.headers.get("Host") != f"127.0.0.1:{PORT}" or \
+                self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin"):
+            self.send_error(403)
+            return None
+        return super().send_head()
+
+    def do_GET(self):
+        if urlsplit(self.path).path == "/navigator/assets/config.json" and self.headers.get("Host") == f"127.0.0.1:{PORT}":
+            body = navigator_config()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            super().do_GET()
+
+    def list_directory(self, path):
+        self.send_error(404)
+
+    def end_headers(self):
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def version_string(self):
+        return "cti-offline"
+
+    def log_message(self, *args):
+        pass
+
+
+def quietly(*command):
+    try:
+        return subprocess.run(command, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+    except FileNotFoundError:
+        return 127
+
+
+def fail(message):
+    if not sys.stderr.isatty():  # desde el menú no hay terminal
+        quietly("notify-send", "cti-offline", message)
+    sys.exit(f"cti-offline: {message}")
+
+
+def running():
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"{URL}/docs/index.html", timeout=2) as r:
+            return r.headers.get("Server") == "cti-offline"
+    except urllib.error.HTTPError as e:
+        return e.headers.get("Server") == "cti-offline"
+    except OSError:
+        return False
+
+
+def open_site(site):
+    if not (ROOT / "offline" / site / "index.html").is_file():
+        fail(f"{SITES[site]} no está instalado: sudo cti-update offline")
+    if not running():
+        quietly("systemctl", "--user", "start", "cti-offline.service")
+        for _ in range(50):
+            if running():
+                break
+            time.sleep(0.1)
+        else:
+            fail(f"el servidor local no arranca; ¿está ocupado el puerto {PORT}? Mira: systemctl --user status cti-offline")
+    print(f"{SITES[site]}: {URL}/{site}/")
+    quietly("xdg-open", f"{URL}/{site}/")
+
+
+def show():
+    for line in (ROOT / "manifests/offline-tools.txt").read_text(encoding="utf-8").splitlines():
+        if line.startswith("offline/"):
+            dest, number = line.split("\t")[:2]
+            print(f"{dest.split('/')[1]:<24}{number if (ROOT / dest).is_dir() else 'no instalado'}")
+    for name in DOMAINS:
+        path = catalog(name)
+        date, number = version(path)
+        print(f"{name:<24}{number + '  ' + date[:10] + '  ' + str(path) if number else 'no instalado'}")
+    capec = ROOT / "data/capec.json"
+    print(f"{'capec.json':<24}{capec if capec.is_file() else 'no instalado'}")
+
+
+def main():
+    order = sys.argv[1] if len(sys.argv) == 2 else ""
+    if order in SITES:
+        open_site(order)
+    elif order == "list":
+        show()
+    elif order == "serve":
+        http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    elif order == "stop":
+        sys.exit(quietly("systemctl", "--user", "stop", "cti-offline.service"))
+    else:
+        print(__doc__.strip())
+        sys.exit(0 if order in ("-h", "--help") else 2)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+# Recursos para trabajar sin conexión, incluidos en la imagen por /opt/cti/lib/install-offline.sh (hook 0260).
+# Formato (tabuladores): <destino en /opt/cti>	<versión>	<origen>	<sha256 del fichero, o commit si el origen es git>
+# El Navigator es la web ya compilada que publica MITRE (rama gh-pages). cti-feeds descarga catálogos más recientes.
+offline/cyberchef	11.7.0	https://github.com/gchq/CyberChef/releases/download/v11.7.0/CyberChef_2380912b8dc8bff57db7bee5826f03ce1ea9cbba.zip	8860c4eea8b35e6a1d2ab1ad34a207494787fdce4141f7b60b8b3837fb3a7acd
+offline/navigator	5.3.2	https://github.com/mitre-attack/attack-navigator.git	cd10b4de7365c05f956334df4e562eadd9c9068a
+data/attack-enterprise.json	20.2	https://raw.githubusercontent.com/mitre-attack/attack-stix-data/v20.2/enterprise-attack/enterprise-attack.json	3c1241303e9bac247574e1754c37cb0c21358b322fa95e6475c454c279b0a577
+data/attack-mobile.json	20.2	https://raw.githubusercontent.com/mitre-attack/attack-stix-data/v20.2/mobile-attack/mobile-attack.json	1b080278cec6e4bbff99dd033df55aac3103bbcda1cb3ffe34277178c9c73288
+data/attack-ics.json	20.2	https://raw.githubusercontent.com/mitre-attack/attack-stix-data/v20.2/ics-attack/ics-attack.json	df02e5c9dc2f0396e99d0db2328154f35e63ebb61f4b95d5accd34a51196c6ef
+data/capec.json	3.9	https://raw.githubusercontent.com/mitre/cti/136ba750978a18886b2b64903ee4190d8472b910/capec/2.1/stix-capec.json	ee6244f48259c1963d0507535e1843d67ba08fe58b4dfe351c1b74f9e376fa69

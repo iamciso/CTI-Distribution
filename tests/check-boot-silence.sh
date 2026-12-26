@@ -47,7 +47,7 @@ esac
 iso=$1
 [ -f "$iso" ] || { echo "no existe $iso" >&2; exit 2; }
 if [ -w /dev/kvm ]; then accel="-accel kvm -cpu host"; secs=${CTI_BOOT_SECONDS:-300}
-else accel="-accel tcg,thread=multi -cpu max"; secs=${CTI_BOOT_SECONDS:-1200}; echo "AVISO: sin KVM; será lento"; fi
+else accel="-accel tcg,thread=multi -cpu Nehalem"; secs=${CTI_BOOT_SECONDS:-1200}; echo "AVISO: sin KVM; será lento"; fi
 mkdir -p boot-silence
 pcap=boot-silence/arranque.pcap
 echo ">>> $iso: $secs s de observación"

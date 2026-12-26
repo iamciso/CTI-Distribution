@@ -10,7 +10,6 @@ Se ejecuta en el chroot durante el build (hook 0400) y puede relanzarse en un si
 (seguido de "dconf update").
 """
 import re
-import shlex
 import sys
 from pathlib import Path
 
@@ -31,7 +30,7 @@ CATEGORIES = {
     "platforms": ("7. Plataformas", "network-server", "X-CTI-Platforms"),
     "governance": ("8. Gobernanza y cumplimiento", "security-medium", "X-CTI-Governance"),
 }
-KINDS = ("help", "term", "url", "desktop")
+KINDS = ("help", "term", "app", "url", "desktop")
 
 
 def slug(name):
@@ -60,7 +59,9 @@ def desktop_file(cat, kind, name, target, comment):
     if kind == "help":
         exec_line, icon = "cti-run " + target, "utilities-terminal"
     elif kind == "term":
-        exec_line, icon = "gnome-terminal --title=%s -- %s" % (shlex.quote(name), target), "utilities-terminal"
+        exec_line, icon = 'gnome-terminal "--title=%s" -- %s' % (name, target), "utilities-terminal"
+    elif kind == "app":
+        exec_line, icon = target, "web-browser"
     else:  # url
         exec_line, icon = "xdg-open " + target, "web-browser"
     return "\n".join([

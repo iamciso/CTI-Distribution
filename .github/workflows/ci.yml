@@ -104,22 +104,44 @@ jobs:
         env:
           CTI_TEST_PYTHON: /tmp/v/bin/python
 
-  check-evidence:
-    name: Captura web con Chromium real y su sandbox
+  check-captura:
+    name: Captura web con Chromium aislado
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    container:
+      image: debian:trixie
+      options: --privileged --shm-size=1g
     steps:
       - uses: actions/checkout@v4
-      # Ubuntu y Docker impiden crear user namespaces; Debian 13 los permite, y el sandbox de Chromium los usa.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Prueba en Debian trixie como usuario normal
-        run: |
-          docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
-            -v "$PWD:/repo:ro" debian:trixie sh -ec '
-              apt-get update -qq
-              apt-get install -y -qq --no-install-recommends chromium wget python3 >/dev/null
-              useradd -m analyst
-              runuser -u analyst -- /repo/tests/check-evidence.sh'
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium wget file python3 >/dev/null
+      # Ubuntu restringe los user namespaces con AppArmor; Debian no.
+      - run: echo 0 > /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+      - run: useradd -m analista && runuser -u analista -- tests/check-captura.sh
+
+  check-offline:
+    name: CyberChef, Navigator y documentación sin red
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+      options: --privileged --shm-size=1g
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends
+          firefox-esr python3 ca-certificates curl git unzip pandoc iproute2 desktop-file-utils >/dev/null
+      - run: tests/check-offline.sh
+
+  check-panic:
+    name: Apagado de emergencia en máquinas virtuales (claves, red y discos)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends
+          debootstrap debian-archive-keyring qemu-system-x86 ovmf seabios cpio python3 >/dev/null
+      - run: sudo visudo -cf live-build/config/includes.chroot/etc/sudoers.d/ctidistro-panic
+      - run: sudo tests/check-panic.sh
 
   check-dirty:
     name: Prueba de cti-dirty (sin Firejail)

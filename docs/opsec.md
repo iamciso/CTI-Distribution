@@ -31,10 +31,11 @@ riesgos que la distribución debe reducir:
 | 2 | `cti-persona`: cada identidad ficticia con su perfil de Firefox endurecido, su red obligatoria, su bóveda KeePassXC y un diario de uso con la IP de salida | `usr/local/bin/cti-persona` |
 | 2 | Multi-Account Containers para separaciones ligeras; Tor Browser para la máxima separación | Firefox / torbrowser-launcher |
 | 4 | Zona sucia `cti-dirty`: los ficheros recolectados se abren (o se analizan) como copia en un entorno Firejail desechable sin red, sin el home real, sin medios extraíbles ni capacidades | `usr/local/bin/cti-dirty`, `etc/firejail/cti-dirty.profile` |
-| 1, 2, 4 | `cti-evidence url` abre las páginas con la sandbox de Chromium, un perfil desechable y un User-Agent de navegador común | `usr/local/bin/cti-evidence` |
 | 4 | Medios extraíbles montados con `noexec,nosuid,nodev` | `etc/udisks2/mount_options.conf` |
 | 5 | Modo amnésico por defecto; persistencia solo cifrada con LUKS; zuluCrypt | `auto/config` |
+| 5 | Apagado de emergencia con Ctrl+Alt+Mayús+Retroceso: corta la red, borra de la memoria las claves de los discos y apaga | `usr/local/bin/cti-panic` |
 | 6 | `cti-case`: manifiesto por caso, comprobación de hashes y entrega sellada que el destinatario puede verificar | `usr/local/bin/cti-case` |
+| 6 | `cti-evidence url` abre la página con Chromium aislado (nunca `--no-sandbox`) y un perfil de usar y tirar, sin cookies de otras capturas | `usr/local/bin/cti-evidence` |
 | 6 | `cti-evidence`: SHA-256, marca UTC, analista, nota, captura de páginas (PNG, PDF, HTML, WARC) y sello OpenTimestamps | `usr/local/bin/cti-evidence` |
 | 4, 5 | Hardening de la estación: sysctl restrictivo, auditd con reglas base, actualizaciones de seguridad automáticas, AppArmor, Secure Boot con shim firmado | `etc/sysctl.d`, `etc/audit/rules.d`, hook `0300`, `auto/config` |
 | 4 | USBGuard instalado pero apagado: su política generada en el build está vacía y bloquearía teclados y discos USB. Activar con `sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemctl enable --now usbguard usbguard-dbus` | hook `0300` |
@@ -135,38 +136,67 @@ cualquier perfil. Se cambian en `about:config`. Lo que más se nota:
 - El DNS va por Quad9 sin filtrado, para poder abrir dominios maliciosos.
 - Al abrirlo por primera vez descarga las extensiones de `addons.mozilla.org`: elige antes el perfil de red.
 
-## Captura de páginas (`cti-evidence url`)
+## Huella de la captura web (`cti-evidence url`)
 
-La página capturada puede ser maliciosa y su dueño puede leer los registros del servidor.
+El sitio recibe tres visitas seguidas desde tu salida de red actual (comprueba antes `cti-netcheck`): dos de
+Chromium (PNG y PDF) y una de wget (HTML y WARC). Las tres se presentan con el mismo Chrome en Linux e idioma
+`en-US`, sin cookies y sin delatarse como `HeadlessChrome` ni `Wget`.
 
-- **Aislamiento.** Chromium se ejecuta con su sandbox, que en Debian 13 usa los *user namespaces* del kernel. Ni
-  Debian ni `etc/sysctl.d/90-ctidistro.conf` los restringen (Podman sin root también los necesita), así que no
-  hace falta el paquete `chromium-sandbox`, que añadiría un binario setuid root. Si los desactivas, instálalo.
-- **Si no hay sandbox, no hay captura.** `cti-evidence` avisa y guarda solo lo que descarga wget (HTML y WARC),
-  que no ejecuta nada. Nunca recurre a `--no-sandbox`. Ocurre, por ejemplo, si se ejecuta como root.
-- **Sin rastro entre capturas.** El PNG y el PDF usan cada uno un perfil temporal nuevo, que se borra al terminar:
-  ni cookies ni almacenamiento pasan de una captura a otra, ni se mezclan con tu perfil de Chromium. wget no
-  apunta los sitios visitados en `~/.wget-hsts`.
-- **User-Agent.** Sin tocar nada, Chromium anunciaría `HeadlessChrome` y wget `Wget/...`. Los dos envían el de
-  Chrome en Linux con la versión del Chromium instalado:
-  `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36`.
-  No se hace pasar por Windows, más común, porque JavaScript y las cabeceras `Sec-CH-UA` seguirían diciendo Linux:
-  la contradicción llama más la atención que el sistema. El WARC conserva el que se envió.
+Eso evita los registros y filtros más simples, no un análisis serio: wget no ejecuta JavaScript y su huella TLS
+no es la de Chrome. Si el objetivo no debe saber que alguien archiva su página, captúrala a mano desde el
+navegador de la identidad (`cti-persona`) y registra el fichero con `cti-evidence FICHERO`.
 
-Lo que sigue siendo visible para el sitio:
+La página se abre con el aislamiento de Chromium activo. Si el sistema no lo permite (root, o user namespaces
+desactivados), la orden avisa y no la abre en Chromium. Ni Debian 13 ni `90-ctidistro.conf` restringen los user
+namespaces, así que no hace falta `chromium-sandbox`, que añadiría un binario setuid root; instálalo si los
+desactivas. Para muestras o páginas claramente maliciosas usa además la zona sucia (`cti-dirty`) o una VM.
 
-- Tres visitas seguidas y sin cookies desde la misma IP (PNG, PDF y wget). La IP depende de `cti-netprofile`.
-- wget no ejecuta JavaScript, no pide imágenes y no envía las mismas cabeceras ni el mismo saludo TLS que Chromium.
-  Basta para que no destaque en un registro de accesos, no para superar un sistema antibots.
-- Un script puede detectar el modo headless (por ejemplo, por el tamaño de pantalla de 800x600) y ver la zona
-  horaria del equipo. Si eso importa, abre la página con la identidad de `cti-persona` y registra la captura manual.
-
-Además, cada lanzamiento de Chromium contacta con servicios de Google (`update.googleapis.com`,
+Cada lanzamiento de Chromium contacta además con servicios de Google (`update.googleapis.com`,
 `accounts.google.com`, `edgedl.me.gvt1.com`...) para buscar componentes. El sitio capturado no lo ve y ese tráfico
-sigue el perfil de red activo, pero sí lo ve quien observe la red en `direct`. Las opciones de Chromium que se
-han probado no lo eliminan.
+sigue el perfil de red activo, pero en `direct` lo ve quien observe la red. Las opciones de Chromium que se han
+probado no lo eliminan.
 
-`tests/check-evidence.sh` comprueba el aislamiento, los perfiles y el User-Agent con Chromium real en cada push.
+## Apagado de emergencia (`cti-panic`)
+
+Un disco cifrado solo protege con el equipo apagado: mientras funciona, la clave está en la memoria. `cti-panic`
+sirve para cuando alguien va a hacerse con el equipo encendido (riesgo 5).
+
+**Ctrl+Alt+Mayús+Retroceso**, o *Apagado de emergencia* en el menú 5. Aparece un aviso durante un segundo, con un
+botón para cancelar, y a partir de ahí no hay vuelta atrás. Funciona con la pantalla bloqueada y sin contraseña.
+
+| Orden | Qué hace |
+|---|---|
+| `cti-panic` | Con el segundo de espera |
+| `cti-panic --now` | Sin espera |
+| `cti-panic --wipe-ram` | Además sobrescribe la memoria libre antes de apagar |
+| `cti-panic --dry-run` | Enseña qué cortaría y cerraría, sin tocar nada |
+
+Qué hace, por orden:
+
+1. Corta toda la red con nftables, también las conexiones abiertas; después apaga las radios y las interfaces.
+2. Mata los programas del usuario, sin darles tiempo a guardar, y desmonta y cierra los discos externos.
+3. Vuelca a disco lo que ya estaba escrito y pone los sistemas de ficheros en solo lectura.
+4. Borra de la memoria las claves de los volúmenes que siguen abiertos (sistema instalado, persistencia).
+5. Apaga sin esperar a los servicios.
+
+Si algo se atasca, por ejemplo un USB arrancado de golpe, los pasos 3 a 5 se ejecutan solos a los diez segundos.
+
+**Lo que se pierde.** Todo lo que no estuviera guardado. En modo amnésico, la sesión entera, como en cualquier
+apagado.
+
+**Qué no cubre:**
+
+- Sin `--wipe-ram` se borran las claves, pero en la memoria quedan restos de documentos y programas hasta que se
+  desvanecen, normalmente en segundos. Con `--wipe-ram` se sobrescribe casi toda, a cambio de tener el equipo
+  encendido más tiempo: depende de cuánta memoria haya, con un límite de 90 segundos. Las claves se borran antes.
+- La memoria que usa el propio kernel y la de la tarjeta gráfica no se sobrescriben.
+- No protege de una contraseña débil ni de que te obliguen a darla.
+- No borra nada de los discos.
+- Una máquina virtual que capture el teclado se queda con el atajo, y el equipo anfitrión puede guardar una copia
+  de la memoria si la distribución corre dentro de una.
+
+`tests/check-panic.sh` lo comprueba apagando máquinas virtuales de verdad: busca en su memoria las claves de los
+discos antes y después, que no salga ningún paquete tras el corte y que los discos se abran bien al volver.
 
 ## Identidades ficticias (`cti-persona`)
 

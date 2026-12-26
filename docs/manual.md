@@ -54,11 +54,16 @@ el usuario, la contraseña y la contraseña de cifrado son los que se elijan en 
    cti-feeds
    ```
 
+   ATT&CK y CAPEC ya vienen en la imagen (`/opt/cti/data`), así que se puede trabajar sin este paso.
+
 5. Verifica que todas las herramientas están presentes:
 
    ```bash
    cti-smoke-test
    ```
+
+Recuerda **Ctrl+Alt+Mayús+Retroceso**: es el apagado de emergencia, para cuando alguien va a hacerse con el equipo
+encendido. Avisa durante un segundo y apaga sin guardar nada. Más en `docs/opsec.md`.
 
 ## 3. El menú de herramientas
 
@@ -70,10 +75,10 @@ herramientas por funcionalidad, al estilo de Kali:
 | 1. Reconocimiento | Dominios, subdominios, DNS, certificados, huella web, buscadores de dispositivos, vigilancia RSS |
 | 2. Personas y redes sociales | Nombres de usuario, correos, teléfonos, cuentas Google, Instagram, Telegram, archivado de publicaciones |
 | 3. Ficheros, medios y metadatos | ExifTool, mat2, OCR, triaje de PDF y Office, carving, esteganografía, códigos QR |
-| 4. Análisis CTI | YARA, capa, Sigma, ATT&CK, IOCs, VirusTotal, GreyNoise, secretos en repositorios, JupyterLab |
-| 5. OPSEC y anonimato | Tor Browser, OnionShare, OpenSnitch, KeePassXC, discos cifrados, BleachBit, Firejail |
+| 4. Análisis CTI | CyberChef, ATT&CK Navigator, YARA, capa, Sigma, IOCs, VirusTotal, GreyNoise, secretos en repositorios, JupyterLab |
+| 5. OPSEC y anonimato | Apagado de emergencia, Tor Browser, OnionShare, OpenSnitch, KeePassXC, discos cifrados, BleachBit, Firejail |
 | 6. Evidencias e informes | `cti-case`, `cti-evidence`, `cti-report`, CherryTree, LibreOffice, Thunderbird, warcio, OpenTimestamps |
-| 7. Plataformas | OpenCTI, MISP, ATT&CK Navigator, SpiderFoot, CISO Assistant, DFIR-IRIS, Timesketch, GoPhish y Miniflux (en contenedores) |
+| 7. Plataformas | OpenCTI, MISP, SpiderFoot, CISO Assistant, DFIR-IRIS, Timesketch, GoPhish y Miniflux (en contenedores) |
 | 8. Gobernanza y cumplimiento | Lynis, OpenSCAP, testssl, ssh-audit, checkdmarc, OSCAL, Trivy, Grype, Syft, instalador |
 
 Las herramientas de terminal se abren con `cti-run`: una ventana muestra la ayuda del comando y deja
@@ -133,10 +138,9 @@ seguido de `sudo dconf update`.
    cti-case verify                      # comprueba todas las evidencias del caso
    ```
 
+   Cada captura son tres visitas al sitio desde tu red actual; `docs/opsec.md` explica qué ve el sitio.
    Los ficheros de fuera del caso se copian a `evidencias/` y el original no se toca. El registro es
    `manifiesto.csv`. Sin caso activo, todo se acumula en `~/Evidence/manifest.csv`.
-   Ejecútalo con tu usuario, no con `sudo`: como root Chromium no puede aislar la página y no hay PNG ni PDF.
-   Qué ve el sitio capturado: [opsec.md](opsec.md#captura-de-páginas-cti-evidence-url).
 6. Limpia los metadatos de lo que vayas a publicar (`mat2 fichero`), siempre sobre una copia: modificar una
    evidencia registrada invalida su hash.
 7. Rellena el informe del caso (escala Admiralty para las fuentes, niveles de confianza, etiqueta TLP) y
@@ -165,11 +169,13 @@ seguido de `sudo dconf update`.
 
 ### 4.2 Panorama de amenazas o perfil de actor
 
-1. Actualiza los catálogos (`cti-feeds`) y consulta ATT&CK sin conexión:
+1. Dibuja las técnicas del actor en ATT&CK Navigator y consulta el catálogo desde Python. Todo funciona sin
+   conexión; con red, `cti-feeds` descarga antes las versiones más recientes:
 
    ```bash
-   attackcti --help
-   cti-python -c "import json; d=json.load(open('/home/analyst/cti-data/attack-enterprise.json')); print(len(d['objects']))"
+   cti-offline navigator
+   cti-offline list                    # versión y fecha de los catálogos en uso
+   cti-python -c "import json; d=json.load(open('/opt/cti/data/attack-enterprise.json')); print(len(d['objects']))"
    ```
 
 2. Prioriza vulnerabilidades con KEV y EPSS (`~/cti-data/cisa-kev.json`, `epss.csv.gz`) desde
@@ -177,7 +183,18 @@ seguido de `sudo dconf update`.
 3. Contrasta hipótesis con la matriz ACH (`cti-report new matriz-ach`).
 4. Publica el informe con `cti-report build`, indicando la etiqueta TLP en la cabecera.
 
-### 4.3 Auditoría y cumplimiento
+### 4.3 Análisis sin conexión
+
+`cti-offline cyberchef`, `cti-offline navigator` y `cti-offline docs` abren en Firefox las copias incluidas en la
+imagen. Las sirve un pequeño servidor que solo atiende a este equipo, y el navegador tiene prohibido cargar nada
+de fuera desde esas páginas: lo que pegues en CyberChef no sale. Por lo mismo, sus operaciones que consultan
+Internet (*HTTP request*, *DNS over HTTPS*, mapas) no funcionan ahí. El servidor se para al cerrar la sesión o con
+`cti-offline stop`.
+
+El Navigator usa el catálogo de ATT&CK más reciente entre el de la imagen y el de `~/cti-data`. Los enlaces a
+`attack.mitre.org` de cada técnica sí salen a Internet si los pulsas.
+
+### 4.4 Auditoría y cumplimiento
 
 - Postura de correo del dominio: `checkdmarc ejemplo.es`.
 - Configuración TLS y SSH de servicios propios: `testssl servidor:443`, `ssh-audit servidor`.
@@ -190,7 +207,7 @@ seguido de `sudo dconf update`.
   `cti-report list` muestra las plantillas disponibles.
 - Plataforma GRC completa: `cti-stack up ciso-assistant` (ver `docs/plataformas.md`).
 
-### 4.4 Gestión de incidentes y casos
+### 4.5 Gestión de incidentes y casos
 
 DFIR-IRIS (casos), Timesketch (líneas de tiempo) y MISP (compartición) se arrancan con `cti-stack up
 iris`, `timesketch` o `misp` (ver `docs/plataformas.md`). Para el triaje de correos y ficheros sospechosos sin abrirlos: `unfurl` para URLs,
@@ -245,6 +262,7 @@ sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemc
 
 | Síntoma | Causa y solución |
 |---|---|
+| ¿Qué versión hay de una herramienta? | `cti-inventory` lo lista todo en JSON; por ejemplo `cti-inventory \| jq '.go'` |
 | Una herramienta no aparece en `cti-smoke-test` | Revisa `/opt/cti/manifests/*-failed.txt`; `sudo cti-update pipx` (o `go`, `release`) la reintenta |
 | GDM no arranca tras cambiar de ISO con persistencia `/ union` | El `/etc/passwd` antiguo enmascara al nuevo; recrea el volumen o usa `/home union` |
 | El instalador rechaza el disco | Exige 30 GB libres; la imagen descomprimida ocupa unos 15 GB |
@@ -257,6 +275,7 @@ sudo sh -c 'usbguard generate-policy > /etc/usbguard/rules.conf' && sudo systemc
 | No aparecen las impresoras o los nombres `.local` | El descubrimiento por la red está apagado; ver "Huella del sistema" en `docs/opsec.md` |
 | `cti-persona open` dice que el perfil de red no coincide | Es intencionado: activa la red de la identidad (`sudo cti-netprofile vpn`) o cámbiala de forma consciente con `cti-persona set NOMBRE --net RED` |
 | `cti-dirty open` dice que no abre ese tipo | Ejecutables, comprimidos y tipos desconocidos no se abren: `cti-dirty triage FICHERO` o `cti-dirty shell FICHERO` |
+| El equipo se ha apagado de golpe | ¿Ctrl+Alt+Mayús+Retroceso? Es el apagado de emergencia; se cambia o se quita en Configuración > Teclado > Atajos personalizados |
 | Una aplicación no arranca en la zona sucia | `cti-dirty selftest` comprueba el aislamiento; `cti-dirty open --dry-run FICHERO` muestra la orden exacta de Firejail para probarla a mano |
 | No puedo ejecutar un programa desde un USB | Es intencionado (`noexec`): cópialo al disco y analízalo con `cti-dirty triage` antes de nada |
 | Sin red tras `cti-netprofile vpn` | Es el kill switch: el túnel no está arriba o la VPN no entrega DNS; `sudo cti-netprofile status`, reconecta la VPN y vuelve a aplicar el perfil, o `sudo cti-netprofile direct` |

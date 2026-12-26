@@ -15,7 +15,7 @@ Se evaluaron cuatro opciones:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ 5. Plataformas (Podman sin root, bajo demanda: cti-stack)   │  OpenCTI, MISP, ATT&CK Navigator
+│ 5. Plataformas (Podman sin root, bajo demanda: cti-stack)   │  OpenCTI, MISP, DFIR-IRIS...
 ├─────────────────────────────────────────────────────────────┤
 │ 4. Herramientas fuera de Debian (pipx, Go, releases GitHub) │  Maigret, subfinder, TruffleHog...
 ├─────────────────────────────────────────────────────────────┤
@@ -79,8 +79,17 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   build solo los invocan, de modo que un sistema instalado se actualiza con la misma lógica.
 - Plantillas de documentos en `/opt/cti/templates/` (`cti-report`), catálogos públicos descargables con
   `cti-feeds` y claves API gestionadas con `cti-keys`.
+- Trabajo sin conexión: el hook 0260 instala en `/opt/cti/offline` y `/opt/cti/data` lo que lista
+  `manifests/offline-tools.txt`, con versión y hash fijados, y convierte `docs/` a HTML. `cti-offline` lo sirve en
+  `127.0.0.1:8449` con una política que impide al navegador cargar nada de fuera. Del Navigator que publica MITRE
+  se quitan Google Analytics y las referencias a su web. La CI lo prueba sin red con Firefox
+  (`tests/check-offline.sh`).
 - El smoke test vive en la imagen (`/usr/local/bin/cti-smoke-test`); `tests/smoke-test.sh` es un
   envoltorio para ejecutarlo desde el repositorio.
+- Cada ISO se arranca en QEMU nada más construirse (`tests/boot-test.sh`): espera al escritorio, ejecuta dentro el smoke
+  test y otras comprobaciones, y acaba con el atajo de apagado de emergencia. La ISO no se modifica ni lleva nada para
+  la prueba: las órdenes entran como credenciales de systemd, que solo puede dar quien ejecuta la máquina virtual.
+- `cti-inventory` lista en JSON lo instalado y su versión. Cada build lo publica como `tools-inventory.json`.
 - Servicios con impacto en OPSEC o recursos (Tor, freshclam, dnscrypt) instalados pero
   **deshabilitados**: el analista los activa de forma consciente.
 - Perfiles de red en `/opt/cti/netprofile/` (torrc de la instancia `tor@ctidistro`) y `cti-netprofile`;
@@ -89,6 +98,10 @@ porque falta el usuario `Debian-gdm`). Para conservar solo los datos entre versi
   con navegador, red y salida simulados (`tests/check-persona.sh`).
 - Zona sucia: `cti-dirty` con el perfil `/etc/firejail/cti-dirty.profile`; la CI prueba la elección de
   aplicación (`tests/check-dirty.sh`) y el aislamiento real con Firejail (`cti-dirty selftest`).
+- Apagado de emergencia: `cti-panic`, con permiso en `/etc/sudoers.d/ctidistro-panic` para ejecutarse sin contraseña.
+  El último paso corre desde una copia en memoria, porque al borrar la clave del disco del sistema ya no se puede leer
+  ningún programa. La CI apaga máquinas QEMU con discos cifrados y busca las claves en su memoria
+  (`tests/check-panic.sh`).
 
 ## Evolución prevista
 

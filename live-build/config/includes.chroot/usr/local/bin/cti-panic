@@ -1,0 +1,176 @@
+#!/bin/bash
+# Apagado de emergencia: corta la red, cierra los discos cifrados borrando sus claves de la memoria y apaga.
+# Uso:
+#   cti-panic             espera un segundo, por si quieres cancelar, y apaga (atajo: Ctrl+Alt+Mayús+Retroceso)
+#   cti-panic --now       sin espera
+#   cti-panic --wipe-ram  además sobrescribe la memoria libre; tarda unos segundos más por cada 8 GB
+#   cti-panic --dry-run   enseña qué haría, sin tocar nada
+# Lo que no hayas guardado se pierde. No espera a que los programas o los servicios terminen.
+set -u
+shopt -s nullglob
+now=0 wipe=0 dry=0
+for arg in "$@"; do
+    case "$arg" in
+        --now) now=1 ;;
+        --wipe-ram) wipe=1 ;;
+        --dry-run) dry=1 ;;
+        -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "cti-panic: opción desconocida: $arg" >&2; exit 2 ;;
+    esac
+done
+
+# Unidades externas: lo que montan el escritorio y el usuario.
+external() { findmnt -rno TARGET | grep -E '^/(media|run/media|mnt)/' | sort -r; }
+
+if [ $dry -eq 1 ]; then
+    echo "Red que se corta:"
+    for i in /sys/class/net/*; do [ "${i##*/}" = lo ] || echo "  ${i##*/}"; done
+    echo "Unidades externas que se desmontan:"
+    external | sed 's/^/  /'
+    echo "Volúmenes cifrados que se cierran:"
+    lsblk -rno NAME,TYPE,MOUNTPOINTS | awk '$2 == "crypt" {print "  " $1 "  " $3}' | sort -u
+    [ $wipe -eq 0 ] || echo "Memoria que se sobrescribe: $(awk '/MemTotal/ {printf "%.0f GB", $2 / 1048576}' /proc/meminfo)"
+    if [ "$(id -u)" -ne 0 ] && ! sudo -n -l /usr/local/bin/cti-panic --now >/dev/null 2>&1; then
+        echo "AVISO: tu usuario no puede ejecutarlo sin contraseña (¿está en el grupo sudo?)"
+    fi
+    exit 0
+fi
+
+if [ $now -eq 0 ]; then
+    if [ -t 0 ]; then
+        echo "Apagado de emergencia en 1 segundo. Ctrl+C para cancelar."
+        sleep 1
+    else
+        # Solo cancela el botón: si el aviso falla o se cierra de otro modo, se sigue adelante.
+        answer=$(timeout 3 zenity --question --switch --extra-button=Cancelar --timeout=1 --title="Apagado de emergencia" \
+            --text="Se corta la red y se apaga el equipo en 1 segundo." 2>/dev/null)
+        [ "$answer" != Cancelar ] || exit 1
+    fi
+fi
+if [ "$(id -u)" -ne 0 ]; then
+    if [ $wipe -eq 1 ]; then set -- --now --wipe-ram; else set -- --now; fi
+    sudo -n /usr/local/bin/cti-panic "$@" && exit
+    # sudo no lo permite: al menos, apagar.
+    echo "cti-panic: sin permiso para el apagado de emergencia; apagado normal" >&2
+    exec systemctl poweroff -i
+fi
+
+# --- Como root. Nada de lo que falle debe impedir llegar al final. ---
+if [ -z "${CTI_PANIC_DETACHED:-}" ]; then
+    # Suelto de sudo y del terminal, que van a desaparecer y se lo llevarían por delante.
+    echo "Apagando..."
+    CTI_PANIC_DETACHED=1 exec setsid --fork "$0" "$@" </dev/null >/dev/null 2>&1
+fi
+trap '' HUP INT TERM PIPE
+cd /
+# Fuera de la sesión: systemd mataría este proceso al cerrarla.
+echo $$ > /sys/fs/cgroup/cgroup.procs
+echo -1000 > /proc/self/oom_score_adj
+say() { echo "cti-panic: $1" > /dev/kmsg; }
+
+# 1. Red: primero el cortafuegos, que corta también las conexiones abiertas; después radios e interfaces.
+nft -f - <<'NFT'
+table inet ctidistro_panic {
+    chain output { type filter hook output priority -400; policy drop; oifname "lo" accept; }
+    chain input { type filter hook input priority -400; policy drop; iifname "lo" accept; }
+    chain forward { type filter hook forward priority -400; policy drop; }
+}
+NFT
+say "red cortada"
+for r in /sys/class/rfkill/*/soft; do echo 1 > "$r"; done
+for i in /sys/class/net/*; do [ "${i##*/}" = lo ] || ip link set "${i##*/}" down & done
+
+# 2. El último paso borra la clave del propio disco del sistema, que desde ese momento no se puede leer: lo hace un
+#    proceso con todo lo que necesita en memoria. También actúa solo, a los 10 segundos, si algo se atasca.
+R=/run/cti-panic
+mkdir -p $R && mount -t ramfs -o mode=700 ramfs $R
+for bin in bash dmsetup dd find sleep; do
+    path=$(command -v $bin)
+    mkdir -p $R/bin; cp -L "$path" $R/bin/
+    for lib in $(ldd "$path" | grep -o '/[^ ]*'); do mkdir -p "$R${lib%/*}"; cp -L "$lib" "$R$lib"; done
+done
+mkdir -p $R/proc $R/sys $R/dev $R/ram
+mount --rbind /proc $R/proc; mount --rbind /sys $R/sys; mount --rbind /dev $R/dev
+n=0
+if [ $wipe -eq 1 ]; then
+    # Los ficheros que viven en memoria: en modo amnésico, todo lo que se ha escrito en la sesión.
+    while read -r target; do n=$((n + 1)); mkdir -p $R/ram/$n; mount --bind "$target" $R/ram/$n; done \
+        < <(findmnt -rno TARGET -t tmpfs)
+fi
+cat > $R/final <<'FINAL'
+wipe=$1
+until [ -e /go ] || [ $SECONDS -ge 10 ]; do sleep 0.1; done
+kill -KILL -1
+echo u > /proc/sysrq-trigger    # vuelca y pasa a solo lectura todos los sistemas de ficheros
+sleep 0.7
+if [ "$wipe" = 1 ]; then
+    for d in /ram/*; do find "$d" -xdev -type f -delete & done
+    sleep 0.5
+    echo 3 > /proc/sys/vm/drop_caches &
+    sleep 0.5
+fi
+pids=()
+while read -r name _; do
+    [ "$name" != No ] || continue
+    { dmsetup suspend --noflush --nolockfs --noudevsync "$name"; dmsetup message "$name" 0 key wipe; } &
+    pids+=($!)
+done < <(dmsetup ls --target crypt)
+for _ in {1..30}; do    # hasta 3 segundos: un disco averiado puede no contestar
+    busy=0
+    for p in "${pids[@]}"; do ! kill -0 "$p" || busy=1; done
+    [ $busy = 1 ] || break
+    sleep 0.1
+done
+[ $busy = 1 ] || echo "cti-panic: claves borradas" > /dev/kmsg
+if [ "$wipe" = 1 ]; then
+    # Se ocupa casi toda. Las reservas del kernel se bajan para que entre también en ellas; si aun así se quedara sin
+    # memoria, el equipo reinicia en vez de colgarse.
+    echo 5 > /proc/sys/kernel/panic
+    echo 4096 > /proc/sys/vm/min_free_kbytes
+    echo "0 0 0 0 0" > /proc/sys/vm/lowmem_reserve_ratio
+    left() { while read -r key value _; do [ "$key" != MemFree: ] || free=$((value / 1024)); done < /proc/meminfo; }
+    i=0; left
+    while [ $free -gt 24 ] && [ $SECONDS -lt 90 ]; do
+        i=$((i + 1))
+        if [ $free -gt 600 ]; then
+            for j in 1 2 3 4; do dd if=/dev/zero of=/z$i.$j bs=1M count=128 & done; wait
+        else dd if=/dev/zero of=/z$i bs=1M count=$((free > 100 ? 32 : 4)); fi
+        left
+    done
+    [ $free -gt 24 ] || echo "cti-panic: memoria sobrescrita" > /dev/kmsg
+fi
+echo o > /proc/sysrq-trigger
+sleep 5
+echo b > /proc/sysrq-trigger    # si la placa no apaga, reiniciar: volverá a pedir la contraseña
+FINAL
+if [ -x $R/bin/dmsetup ] && [ -x $R/bin/sleep ]; then
+    chroot $R /bin/bash /final $wipe &
+else
+    bash $R/final 0 &   # sin copia en memoria: a los 10 segundos y con lo que haya
+fi
+
+# 3. Programas de los usuarios y sus contenedores, unidades externas y volúmenes que ya no use nadie. Con límite: un disco que no
+#    responde no debe retrasar el resto.
+limit() {   # limit DÉCIMAS ORDEN...
+    local t=$1 pid; shift
+    "$@" & pid=$!
+    while [ "$t" -gt 0 ] && kill -0 $pid; do sleep 0.1; t=$((t - 1)); done
+}
+for p in /proc/[0-9]*; do
+    while read -r field uid _; do
+        [ "$field" = Uid: ] || continue
+        [ "$uid" -lt 1000 ] || kill -KILL "${p##*/}"
+        break
+    done < "$p/status"
+done
+eject() {
+    local m
+    while read -r m; do m=$(printf '%b' "$m"); fuser -kmM "$m"; umount "$m" || { sleep 0.3; umount "$m"; }; done < <(external)
+    # Falla sin más con los que siguen en uso (sistema, persistencia): de esos se encarga el último paso.
+    dmsetup ls --target crypt | while read -r name _; do dmsetup remove --noudevsync "$name"; done
+}
+limit 40 eject
+say "discos externos cerrados"
+limit 30 sync
+: > $R/go
+wait

@@ -1,0 +1,2 @@
+# El apagado de emergencia no puede esperar a una contraseña. Solo estas dos órdenes exactas.
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/cti-panic --now, /usr/local/bin/cti-panic --now --wipe-ram

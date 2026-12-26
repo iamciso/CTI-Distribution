@@ -13,6 +13,7 @@ console-setup
 keyboard-configuration
 network-manager
 cryptsetup
+psmisc
 cryptsetup-initramfs
 dosfstools
 parted

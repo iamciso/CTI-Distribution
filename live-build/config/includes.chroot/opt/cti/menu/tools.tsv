@@ -7,6 +7,7 @@
 # tipo:
 #   help     abre un terminal, muestra la ayuda del comando y deja un shell (cti-run)
 #   term     ejecuta el comando en un terminal (herramientas interactivas)
+#   app      ejecuta el comando sin terminal (él mismo abre su ventana)
 #   url      abre la URL en el navegador
 #   desktop  referencia un lanzador .desktop ya existente (aplicación gráfica)
 #
@@ -84,6 +85,8 @@ files	desktop	GIMP	gimp.desktop	Edición y mejora de imagen
 files	desktop	Loupe	org.gnome.Loupe.desktop	Visor de imágenes
 files	desktop	Papers	org.gnome.Papers.desktop	Visor de PDF
 
+cti	app	CyberChef	cti-offline cyberchef	Descodificar, descifrar y transformar datos, sin conexión
+cti	app	ATT&CK Navigator	cti-offline navigator	Mapas de técnicas ATT&CK con los catálogos locales
 cti	help	capa	capa -h	Capacidades de binarios y documentos
 cti	help	YARA	yara --help	Reglas de detección
 cti	help	ClamAV	clamscan --help	Antivirus (actualiza firmas con freshclam)
@@ -106,6 +109,7 @@ opsec	help	cti-timesync	cti-timesync	Desfase del reloj por HTTPS y corrección a
 opsec	help	cti-persona	cti-persona --help	Identidades ficticias: Firefox, red, bóveda y diario propios
 opsec	desktop	Zona sucia	ctidistro-zona-sucia.desktop	Abrir un fichero sospechoso sin red y en un entorno desechable
 opsec	help	cti-dirty	cti-dirty --help	Zona sucia: abrir, triaje y terminal sin red (Firejail)
+opsec	app	Apagado de emergencia	cti-panic	Corta la red, cierra los discos cifrados y apaga (Ctrl+Alt+Mayús+Retroceso)
 opsec	desktop	Tor Browser	torbrowser.desktop	Navegación anónima por Tor
 opsec	desktop	OnionShare	org.onionshare.OnionShare.desktop	Compartir ficheros vía Tor
 opsec	desktop	OpenSnitch	opensnitch_ui.desktop	Cortafuegos de aplicaciones (sudo systemctl start opensnitch)
@@ -117,6 +121,7 @@ opsec	help	proxychains4	proxychains4	Encadenar proxies y Tor para cualquier coma
 opsec	help	Firejail	firejail --help	Abrir aplicaciones en un entorno confinado
 opsec	help	age	age --help	Cifrado moderno de ficheros
 
+evidence	app	Documentación	cti-offline docs	Manual, OPSEC y catálogo de herramientas de la distribución
 evidence	help	cti-case	cti-case --help	Casos: carpeta, manifiesto, STIX y entrega sellada
 evidence	help	cti-evidence	cti-evidence	Registrar un fichero como evidencia (hash + tiempo)
 evidence	desktop	CherryTree	cherrytree.desktop	Notas jerárquicas por caso
@@ -134,7 +139,6 @@ platforms	term	DFIR-IRIS	cti-stack open iris	Gestión de casos e incidentes
 platforms	term	CISO Assistant	cti-stack open ciso-assistant	Gobernanza y cumplimiento (GRC)
 platforms	term	Timesketch	cti-stack open timesketch	Líneas de tiempo forenses
 platforms	term	SpiderFoot	cti-stack open spiderfoot	Automatización OSINT
-platforms	term	ATT&CK Navigator	cti-stack open navigator	Mapas de técnicas ATT&CK
 platforms	term	GoPhish	cti-stack open gophish	Campañas de concienciación
 platforms	term	Miniflux	cti-stack open miniflux	Lector RSS de fuentes de amenazas
 

@@ -22,7 +22,7 @@ lynis oscap testssl ssh-audit dnsviz checkdmarc trestle ots unfurl warcio onions
 trivy grype syft osv-scanner visidata mlr csvlook lnav newsboat toot thunderbird plantuml xelatex flatpak calamares auditctl
 cti-update cti-report cti-selfaudit cti-keys cti-feeds cti-extras
 gnome-shell gdm3 nautilus gnome-terminal
-cti-netcheck cti-netprofile cti-timesync cti-persona keepassxc-cli cti-dirty firejail cti-evidence cti-case cti-python cti-run cti-smoke-test conntrack
+cti-netcheck cti-netprofile cti-timesync cti-persona keepassxc-cli cti-dirty firejail cti-panic dmsetup nft fuser cti-evidence cti-case cti-offline cti-python cti-run cti-smoke-test cti-inventory conntrack
 cti-stack podman docker docker-compose pasta crun fuse-overlayfs
 "
 
@@ -38,7 +38,8 @@ done
 
 echo
 echo "Herramientas ausentes: $fail"
-for f in /opt/cti/manifests/pipx-failed.txt /opt/cti/manifests/go-failed.txt /opt/cti/manifests/python-libs-failed.txt; do
+for f in /opt/cti/manifests/pipx-failed.txt /opt/cti/manifests/go-failed.txt /opt/cti/manifests/python-libs-failed.txt \
+    /opt/cti/manifests/release-failed.txt /opt/cti/manifests/offline-failed.txt; do
     [ -s "$f" ] && { echo "Fallos registrados en $f:"; cat "$f"; }
 done
 [ "$fail" -eq 0 ]

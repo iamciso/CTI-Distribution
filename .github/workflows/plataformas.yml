@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [opencti, misp, iris, ciso-assistant, timesketch, spiderfoot, navigator, gophish, miniflux]
+        stack: [opencti, misp, iris, ciso-assistant, timesketch, spiderfoot, gophish, miniflux]
     steps:
       - uses: actions/checkout@v4
       - name: Liberar espacio
