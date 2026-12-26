@@ -6,7 +6,7 @@
 #   resultado.txt, tools-inventory.json, diario.txt y capturas de pantalla
 #   CTI_BOOT_TIMEOUT=N   segundos de espera como mucho (por defecto 600 con KVM y 5400 sin él)
 #   CTI_BOOT_IGNORE=a,b  herramientas que se sabe que faltan en una ISO local (no usar en CI)
-# Requiere qemu-system-x86_64 y 4 GB de memoria libre; con /dev/kvm tarda unos minutos, sin él más de media hora.
+# Requiere qemu-system-x86_64 y 4 GB de memoria libre; sin /dev/kvm tarda unos diez minutos.
 #
 # Las comprobaciones llegan a la máquina como credenciales de systemd (systemd.system-credentials(7)), que solo puede
 # darle quien la virtualiza.
@@ -76,7 +76,7 @@ monitor "screendump $out/escritorio.png -f png"; sleep 2
 echo ">>> Ctrl+Alt+Mayús+Retroceso"
 monitor "sendkey ctrl-alt-shift-backspace 300"
 start=$SECONDS
-sleep 1; monitor "screendump $out/aviso.png -f png"
+sleep $((slow > 1 ? 3 : 1)); monitor "screendump $out/aviso.png -f png"
 while alive && [ $((SECONDS - start)) -lt $((30 * slow)) ]; do sleep 0.5; done
 if alive; then echo "  FALLO el atajo no apaga la máquina"; monitor "screendump $out/fallo.png -f png"; sleep 2; bad=1
 elif grep -q 'cti-panic: red cortada' "$out/resultado.txt"; then echo "  OK    el atajo apaga la máquina en $((SECONDS - start)) s"
