@@ -18,10 +18,15 @@ as_user() {     # dentro de la sesión gráfica
         DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$id/bus" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME \
         WAYLAND_DISPLAY=wayland-0 "$@")
 }
-finish() { journalctl -b --no-pager -p warning > $P/cti.diario; echo "FIN $fails"; }
+finish() { { journalctl -b --no-pager -k -g 'segfault|general protection|oom-kill|traps:'; journalctl -b --no-pager -p warning; } > $P/cti.diario; echo "FIN $fails"; }
 
-desktop() { pgrep -u $U -x gnome-shell && as_user gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
-    --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion; }
+# No basta con que exista el proceso: la sesión tiene que estar completa y GNOME Shell, dibujado y contestando.
+desktop() {
+    shell=$(pgrep -u $U -x gnome-shell) && [ "$(as_user gdbus call --session --dest org.gnome.SessionManager \
+        --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.IsSessionRunning)" = "(true,)" ] \
+        && as_user gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+            --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive
+}
 until desktop >/dev/null 2>&1; do
     if [ $SECONDS -gt $((CTI_BOOT_TIMEOUT * 2 / 3)) ]; then
         echo "  FALLO no aparece el escritorio"; systemctl list-jobs --no-pager; loginctl --no-pager; fails=1; finish; exit
@@ -61,6 +66,8 @@ offline() {
 }
 check "cti-offline abre CyberChef en Firefox" offline
 sleep $((CTI_BOOT_TIMEOUT / 40))    # que le dé tiempo a dibujarse para la captura
+stable() { [ "$(pgrep -u $U -x gnome-shell)" = "$shell" ] || { journalctl -b --no-pager -o cat -g 'segfault|status=11/SEGV|dumped core'; return 1; }; }
+check "el escritorio sigue en pie, sin haberse reiniciado" stable
 echo ">>> cti-netcheck (informativo: depende de la red de quien ejecuta la prueba)"
 as_user cti-netcheck | sed 's/^/      /'
 finish

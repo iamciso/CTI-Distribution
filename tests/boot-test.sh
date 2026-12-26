@@ -14,8 +14,9 @@ set -eu
 iso=${1:-}; out=${2:-boot-test}
 [ -f "$iso" ] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
+# Sin KVM, nada de "-cpu max": con AVX emulado, gnome-shell muere al dibujar (SEGV).
 if [ -w /dev/kvm ]; then accel=(-accel kvm -cpu host); limit=${CTI_BOOT_TIMEOUT:-600}; slow=1
-else accel=(-accel "tcg,thread=multi" -cpu max); limit=${CTI_BOOT_TIMEOUT:-5400}; slow=10; echo "AVISO: sin KVM; será lento"; fi
+else accel=(-accel "tcg,thread=multi" -cpu Nehalem); limit=${CTI_BOOT_TIMEOUT:-5400}; slow=10; echo "AVISO: sin KVM; será lento"; fi
 mkdir -p "$out"
 rm -f "$out"/{resultado,diario}.txt "$out"/tools-inventory.json "$out"/*.png
 work=$(mktemp -d)
